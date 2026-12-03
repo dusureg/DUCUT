@@ -1,0 +1,2 @@
+import{a as t,h as e,t as o}from"./index-DDgSFx1i.js";function r(d,n){const s=n.route?.moduleId,a=t(s);if(!a)throw new Error(`Unknown module: ${s}`);d.append(e("header",{class:"page-header"},e("h1",{},o(`module.${a.id}`)),e("p",{class:"muted"},o("common.phase",{phase:a.phase})," · ",o("status.planned"))),e("section",{class:"card empty-state"},e("p",{},o("planned.body",{phase:a.phase}))))}export{r as render};
+//# sourceMappingURL=planned-COXxqisV.js.map
