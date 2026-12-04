@@ -2,7 +2,7 @@
 
 A browser-based engineering toolkit for furniture factories and joinery workshops: timber calculations, panel and plywood databases, cutting optimisation, production labelling, edge-banding, costing and project records.
 
-**Current status: Phase 1 (foundation), data exchange and repository sync, and the cutting sketch (the first part of Phase 5).** The other modules are declared but not implemented. See [Implementation status](#implementation-status).
+**Current status: Phase 1 (foundation), data exchange and repository sync, the cutting sketch (the first part of Phase 5), and the Phase 2 material databases.** The other modules are declared but not implemented. See [Implementation status](#implementation-status).
 
 ## Architecture
 
@@ -10,15 +10,17 @@ A browser-based engineering toolkit for furniture factories and joinery workshop
 src/
   app/        Start-up, shell (sidebar + workspace), route table, appearance, refresh
   config/     Module registry, user preferences (localStorage), repository and Dusur link settings
-  core/       Hash router: path normalisation, parameter matching, lazy page loading
+  core/       Hash router; entity definitions and record validation (one definition drives forms, tables, checks and CSV)
   database/   IndexedDB: schema + versioned migrations, Database wrapper (single and multi-store transactions)
   i18n/       English and Arabic tables, t(), RTL direction, Western/Arabic-Indic numerals
-  engines/    Pure calculation code with no browser dependency: packing (cutting layouts), SVG drawing, input parsing
+  data/       Record-type definitions (entities) and the timber reference data
+  engines/    Pure calculation code with no browser dependency: packing (cutting layouts), SVG drawing, layered materials, input parsing
   modules/    settings/ (preferences, data exchange, repository sync, Dusur clients), cutting-optimization/ (the cutting sketch page), dashboard/, planned/
-  services/   data-exchange (JSON export/import), github-api (REST client), repo-sync, dusur-clients
+  services/   data-exchange (JSON export/import), records (save, delete protection, CSV), github-api (REST client), repo-sync, dusur-clients
+  ui/         Generic list/form page for any entity, tabs
   utils/      DOM helper (text is never inserted as HTML), SHA-256, number parsing (Arabic digits), CSV, file download
   styles/     Design tokens (light and dark) and layout
-tests/        Vitest suites (14 files, 303 tests) and a fake GitHub API helper
+tests/        Vitest suites (17 files, 377 tests) and a fake GitHub API helper
 docs/         DUSUR_PORTAL_PROMPT.md: Claude context for the Dusur portal
 .github/workflows/  test.yml (every push and PR), deploy.yml (main → GitHub Pages)
 .devcontainer/      GitHub Codespaces configuration
@@ -82,6 +84,32 @@ The app places the parts on as few sheets as it can and draws every sheet with e
 - **Saved layouts.** Save a layout to the local database (store `cuttingLayouts`). It is included in the JSON export and the repository sync. A saved layout is re-checked when it is opened.
 - If you edit any input after drawing, the sketch is marked as out of date until you draw again.
 
+## Material databases (Phase 2)
+
+These pages share one generic list-and-form page (`src/ui/entity-page.js`) driven by the record definitions in `src/data/entities.js`:
+
+| Page | Records |
+|---|---|
+| Plywood | name, manufacturer, face veneer, grade, glue, thickness, sheet size, plies, density, price, supplier |
+| Industrial panels | MDF, HDF, particleboard, OSB, melamine-faced board, HPL, blockboard: size, thickness, density, price, supplier |
+| Layered materials | A stack of layers (name, thickness, density, price per m², grain). Shows total thickness, weight per m², cost per m² and whether the stack is a mirror image (balanced) |
+| Sheet stock | Which plywood, panel or layered material, sheet size, quantity, status (available, reserved, used), location |
+| Timber species (in *Timber*) | Density, Janka hardness, origin, price. **Load reference data** adds 17 species |
+| Materials catalog and Suppliers (in *Costing*) | Hardware, edge banding, adhesives and so on with unit price; supplier contacts |
+| Projects | Name, client, Dusur client ID, status, dates |
+
+What every page does:
+
+- **Checks before saving.** Required fields, number ranges, whole numbers, dates, options, and references to records that must exist. Numbers can be typed with Arabic digits. Errors appear under the field. Nothing is saved while a field is wrong.
+- **Unique names**, ignoring case and spaces.
+- **Delete protection.** A supplier used by a plywood record, or a plywood record that has sheet stock, cannot be deleted. The message says which records use it.
+- **Search, sort, 20 rows per page.**
+- **CSV export and import.** Import is all-or-nothing: if any row is wrong, nothing is changed and every problem is listed with its line number. Rows with a matching `id` update that record. Text that a spreadsheet would run as a formula is protected on export.
+
+**The timber reference values are approximate.** Density comes from the EngineeringToolbox wood-density table (seasoned, dry wood; moisture content not stated) and hardness from the Wikipedia Janka table. Where a range was given, the midpoint is stored with the range. Hardness is left out where the species did not clearly match. These are not certified data: check with the supplier before ordering or engineering with them. Loading the reference data never overwrites records you edited.
+
+The layered-material weight and balance are simple sums and a mirror-image check. They are not a structural or warping analysis.
+
 ## Development
 
 Requirements: Node.js 20 or newer and npm.
@@ -100,7 +128,7 @@ Open the repository in Codespaces. `.devcontainer/devcontainer.json` installs de
 
 ## Testing
 
-`npm test` runs all 14 suites (303 tests):
+`npm test` runs all 17 suites (377 tests):
 
 | Suite | Covers |
 |---|---|
@@ -117,9 +145,12 @@ Open the repository in Codespaces. `.devcontainer/devcontainer.json` installs de
 | `config.test.js` | Every module named in the specification is registered, with unique paths and valid phases; a module is marked implemented exactly when it has a real page |
 | `packing.test.js` | Input validation; hand-checked layouts (exact tilings, kerf at edges, trim, rotation rules, sheet limit); 150 seeded random requests checked for overlap, bounds, kerf gaps and lost pieces; determinism; the layout checker catches overlap, short gaps, missing parts and wrong sizes |
 | `number-csv.test.js` | Number parsing (Western, Arabic-Indic, decimal comma, thousands separators, rejected input); CSV quoting, delimiters, BOM, formula-injection guard |
+| `entity.test.js` | Entity definitions are validated; every field type's rules and error codes (required, number, range, integer, option, reference, date, list) |
+| `records.test.js` | Save and update with timestamps, unique names, reference integrity, delete protection (also inside lists), seeding that never overwrites edits, CSV round trip and all-or-nothing import |
+| `entities.test.js` | Every record type has English and Arabic labels; the timber reference data passes validation; layered-material maths (hand-checked weight and cost, balance); sheet stock and plywood rules |
 | `sketch-job.test.js` | SVG escaping and validity, text placement on parts, form-to-engine conversion with row-level errors, pasted-list parsing, CSV output |
 
-IndexedDB comes from `fake-indexeddb` and GitHub from `tests/helpers/fake-github.js`. The fake returns the same status codes the real API uses (404, 409, 422). Browser behaviour was also checked with Playwright against the production build, with the GitHub API mocked at network level: connection test, token storage, client lookup, export download, and the Arabic layout. The cutting sketch was checked the same way (26 checks): Web Worker used, every SVG parses as XML, SVG/CSV/JSON downloads, save and reopen, Arabic and dark themes, a print-to-PDF run with one sheet per page, and no horizontal scroll at phone width.
+IndexedDB comes from `fake-indexeddb` and GitHub from `tests/helpers/fake-github.js`. The fake returns the same status codes the real API uses (404, 409, 422). Browser behaviour was also checked with Playwright against the production build, with the GitHub API mocked at network level: connection test, token storage, client lookup, export download, and the Arabic layout. The database pages were checked the same way (39 checks: add, validation errors, duplicate names, delete protection, CSV export and a bad and a good import, reference-data load, search and sort, the layer editor, sheet stock, Arabic layout, phone width, and a guard against stray "null" text). The cutting sketch was checked the same way (26 checks): Web Worker used, every SVG parses as XML, SVG/CSV/JSON downloads, save and reopen, Arabic and dark themes, a print-to-PDF run with one sheet per page, and no horizontal scroll at phone width.
 
 The test and deploy workflows run `npm test` before building. Deployment stops if any test fails.
 
@@ -155,6 +186,7 @@ No environment variables are required. `VITE_BASE` is set by the deploy workflow
 
 ## Known limitations
 
+- **Material databases.** Sheet stock is a record only: it is not yet reserved or reduced by a cutting layout. Prices are stored as typed with a currency code; there is no currency conversion. Timber reference values are approximate (see above). There is no import of a supplier price list in a vendor format, only this app's CSV.
 - **Cutting sketch limits.** Dimensions are in millimetres only. Parts are typed or pasted; they are not yet read from the cut-list, parts or sheet-inventory stores, and a saved layout has no project yet. There is no manual dragging of parts with undo and redo, no offcut reuse and no automatic cut sequence for the panel saw. Layout quality is checked for validity and compared with an area lower bound, but there is no benchmark data set. Free (MaxRects) layouts are valid for a CNC router or hand marking, but not every one can be cut edge to edge on a panel saw: choose a guillotine method for that.
 - Apart from the cutting sketch, the modules are not built yet: the calculators, costing, reports, and the parts and materials screens do not exist. Until the materials (Phase 2) and parts (Phase 4) screens exist, the `materials` and `parts` lists in exports are empty.
 - The Dusur client file layout has not been checked against a real file. Client lookup supports the CryptoJS passphrase format, optionally wrapped in a JSON field named `data`, `ciphertext`, `encrypted`, `payload` or `content`. Anything else fails with an error.
@@ -170,11 +202,11 @@ No environment variables are required. `VITE_BASE` is set by the deploy workflow
 |---|---|---|
 | 1 | Repository structure, Vite, app shell, routing, IndexedDB, i18n (en/ar, RTL), settings, CI/CD, Codespaces | **Done** |
 | 1+ | JSON export and import, GitHub repository sync, Dusur client lookup | **Done**, client file layout unverified |
-| 2 | Plywood, industrial panels, layered materials, sheet inventory, materials entry | Not started |
-| 3 | Timber calculator, log formulas, unit conversion | Not started |
+| 2 | Plywood, industrial panels, layered materials, sheet inventory, materials entry | **Done** (with the limits above) |
+| 3 | Timber calculator, log formulas, unit conversion | Not started (the timber species database from Phase 2 is available) |
 | 4 | Cut lists, parts entry, identification, QR, barcodes, edge-banding | Not started |
 | 5 | MaxRects, Guillotine, layout editor, offcut reuse | **Partly done.** Done: MaxRects (two heuristics) and guillotine (two split rules), kerf, trim, rotation, sheet limit, Web Worker, SVG/CSV/JSON/print output, saved layouts, tests. Not done: layout editor (drag, undo/redo), offcut reuse, link to parts and sheet stock |
-| 6 | Projects, costing (direct cost from materials), versioning, suppliers, reports | Not started |
+| 6 | Projects, costing (direct cost from materials), versioning, suppliers, reports | **Partly done.** Done: project records, materials catalog, suppliers. Not done: cost calculation, direct-cost records, versions, comparison, reports |
 | 7 | Backup and restore, advanced import/export, performance | Not started |
 
 The Dusur portal's Claude context prompt is in `docs/DUSUR_PORTAL_PROMPT.md`. It depends on the parts and materials data from Phases 2 and 4.

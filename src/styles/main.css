@@ -512,3 +512,100 @@ textarea {
   font-size: 1rem;
   line-height: 1.4;
 }
+
+/* Entity pages */
+.flush {
+  margin: 0;
+}
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: var(--gap);
+}
+
+.toolbar input[type="search"] {
+  flex: 1 1 200px;
+  max-width: 360px;
+}
+
+.sort-button {
+  background: none;
+  border: 0;
+  padding: 0;
+  font-weight: 600;
+  color: inherit;
+  cursor: pointer;
+  text-align: start;
+}
+
+td.actions {
+  white-space: nowrap;
+}
+
+.field.invalid input,
+.field.invalid select,
+.field.invalid textarea,
+.list-editor.invalid {
+  border-color: var(--danger);
+}
+
+.field-error {
+  margin: 0;
+  color: var(--danger);
+  font-size: 0.875rem;
+}
+
+.field.inline {
+  align-content: end;
+}
+
+.list-editor {
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 12px;
+  display: grid;
+  gap: 12px;
+}
+
+.list-editor legend {
+  padding: 0 6px;
+  color: var(--muted);
+}
+
+.list-row {
+  display: grid;
+  gap: 8px;
+  padding-bottom: 12px;
+  border-bottom: 1px dashed var(--border);
+}
+
+.list-row > button {
+  justify-self: start;
+}
+
+.tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  border-bottom: 1px solid var(--border);
+  margin-bottom: var(--gap);
+}
+
+.tab {
+  border-radius: 6px 6px 0 0;
+  border-bottom-color: transparent;
+  cursor: pointer;
+}
+
+.tab[aria-selected="true"] {
+  background: var(--accent);
+  color: var(--accent-contrast);
+  border-color: var(--accent);
+}
+
+.notice .link-list {
+  margin-top: 8px;
+}

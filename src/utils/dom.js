@@ -25,3 +25,21 @@ export function h(tag, attrs = {}, ...children) {
   }
   return element;
 }
+
+/**
+ * Appends children but skips null, undefined and false. The built-in Node.append() would write the
+ * word "null" into the page for a missing optional element.
+ */
+export function appendChildren(parent, ...children) {
+  for (const child of children.flat()) {
+    if (child === undefined || child === null || child === false) continue;
+    parent.append(child instanceof Node ? child : document.createTextNode(String(child)));
+  }
+  return parent;
+}
+
+/** Replaces all children of `parent`, skipping null, undefined and false. */
+export function setChildren(parent, ...children) {
+  parent.replaceChildren();
+  return appendChildren(parent, ...children);
+}

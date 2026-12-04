@@ -8,6 +8,13 @@ export const IMPLEMENTED = Object.freeze({
   dashboard: () => import('../modules/dashboard/index.js'),
   settings: () => import('../modules/settings/index.js'),
   'cutting-optimization': () => import('../modules/cutting-optimization/index.js'),
+  plywood: () => import('../modules/plywood/index.js'),
+  'industrial-panels': () => import('../modules/industrial-panels/index.js'),
+  'layered-materials': () => import('../modules/layered-materials/index.js'),
+  'sheet-management': () => import('../modules/sheet-management/index.js'),
+  timber: () => import('../modules/timber/index.js'),
+  costing: () => import('../modules/costing/index.js'),
+  projects: () => import('../modules/projects/index.js'),
 });
 
 const planned = () => import('../modules/planned/index.js');
