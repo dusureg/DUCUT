@@ -26,11 +26,28 @@ export function listRecords(db, entity) {
   return db.getAll(entity.store);
 }
 
+/** Loads every record of every store the entity's ref fields point to, as { store: Map<id, record> }. */
+export async function loadRelated(db, entity) {
+  const related = {};
+  for (const store of refTargets(entity)) related[store] = new Map((await db.getAll(store)).map((record) => [record.id, record]));
+  return related;
+}
+
+/** The id sets that validateRecord needs, taken from loadRelated's result. */
+export function refsOf(related) {
+  return Object.fromEntries(Object.entries(related).map(([store, records]) => [store, new Set(records.keys())]));
+}
+
 /** Loads the ids of every store the entity's ref fields point to. */
 export async function loadRefs(db, entity) {
-  const refs = {};
-  for (const store of refTargets(entity)) refs[store] = new Set((await db.getAll(store)).map((record) => record.id));
-  return refs;
+  return refsOf(await loadRelated(db, entity));
+}
+
+/** Runs the entity's cross-record rules. Call only for a value that passed validateRecord. */
+export function ruleErrors(entity, value, { related, existing, selfId }) {
+  const errors = [];
+  for (const rule of entity.rules) errors.push(...rule(value, { related, existing, selfId }));
+  return errors;
 }
 
 const norm = (text) => String(text).trim().toLocaleLowerCase();
@@ -51,10 +68,11 @@ function uniqueErrors(entity, value, existing, selfId) {
  * @returns {Promise<{ok: true, record: object, created: boolean} | {ok: false, errors: object[]}>}
  */
 export async function saveRecord(db, entity, input, { id = null, now = new Date(), makeId = newRecordId } = {}) {
-  const refs = await loadRefs(db, entity);
-  const checked = validateRecord(entity, input, { refs });
+  const related = await loadRelated(db, entity);
+  const checked = validateRecord(entity, input, { refs: refsOf(related) });
   const existing = await db.getAll(entity.store);
   const errors = [...checked.errors, ...uniqueErrors(entity, checked.value, existing, id)];
+  if (checked.valid) errors.push(...ruleErrors(entity, checked.value, { related, existing: existing.filter((record) => record.id !== id), selfId: id }));
 
   let previous = null;
   if (id !== null) {
@@ -132,6 +150,49 @@ export async function seedMissing(db, entity, items, { now = new Date() } = {}) 
   return { added: toWrite.length, skipped: items.length - toWrite.length };
 }
 
+/**
+ * Changes the same fields on many records at once, all or nothing. `patch` holds raw field values (as typed);
+ * every changed record is checked as if it had been edited in the form. If any record fails, nothing is written.
+ * @returns {Promise<{ok: true, updated: number} | {ok: false, errors: {id: string, field: string, code: string}[]}>}
+ */
+export async function bulkUpdate(db, entity, ids, patch, { now = new Date() } = {}) {
+  const keys = Object.keys(patch);
+  if (keys.length === 0) return { ok: false, errors: [{ id: '', field: '', code: 'EMPTY_PATCH' }] };
+  const notAllowed = keys.find((key) => !entity.bulkFields.includes(key));
+  if (notAllowed !== undefined) return { ok: false, errors: [{ id: '', field: notAllowed, code: 'NOT_BULK' }] };
+  const wanted = [...new Set(ids)];
+  if (wanted.length === 0) return { ok: false, errors: [{ id: '', field: '', code: 'NOTHING_SELECTED' }] };
+
+  const related = await loadRelated(db, entity);
+  const refs = refsOf(related);
+  const existing = await db.getAll(entity.store);
+  const byId = new Map(existing.map((record) => [record.id, record]));
+  const errors = [];
+  const staged = new Map();
+  for (const id of wanted) {
+    const previous = byId.get(id);
+    if (!previous) {
+      errors.push({ id, field: '', code: 'NOT_FOUND' });
+      continue;
+    }
+    const checked = validateRecord(entity, { ...previous, ...patch }, { refs });
+    for (const error of checked.errors) errors.push({ id, ...error });
+    if (checked.valid) staged.set(id, { previous, value: checked.value });
+  }
+  if (errors.length === 0 && entity.rules.length > 0) {
+    const finalState = existing.map((record) => (staged.has(record.id) ? { id: record.id, ...staged.get(record.id).value } : record));
+    for (const [id, row] of staged) {
+      for (const error of ruleErrors(entity, row.value, { related, existing: finalState.filter((record) => record.id !== id), selfId: id })) errors.push({ id, ...error });
+    }
+  }
+  if (errors.length > 0) return { ok: false, errors };
+
+  const timestamp = now.toISOString();
+  const records = [...staged].map(([id, row]) => ({ id, ...row.value, createdAt: row.previous.createdAt, updatedAt: timestamp }));
+  await db.writeStores({ [entity.store]: records });
+  return { ok: true, updated: records.length };
+}
+
 /* ---------- CSV ---------- */
 
 const fieldKeys = (entity) => entity.fields.map((field) => field.key);
@@ -178,7 +239,8 @@ export async function importCsv(db, entity, text, { now = new Date(), makeId = n
   if (new Set(header).size !== header.length) errors.push({ line: 1, field: '', code: 'DUPLICATE_COLUMN' });
   if (errors.length > 0) return { ok: false, errors };
 
-  const refs = await loadRefs(db, entity);
+  const related = await loadRelated(db, entity);
+  const refs = refsOf(related);
   const existing = await db.getAll(entity.store);
   const byId = new Map(existing.map((record) => [record.id, record]));
   const timestamp = now.toISOString();
@@ -215,8 +277,19 @@ export async function importCsv(db, entity, text, { now = new Date(), makeId = n
     for (const error of checked.errors) errors.push({ line, ...error });
     const recordId = id ?? makeId(entity.idPrefix);
     stagedIds.add(recordId);
-    staged.push({ line, id: recordId, existing: byId.get(recordId) ?? null, value: checked.value });
+    staged.push({ line, id: recordId, existing: byId.get(recordId) ?? null, value: checked.value, valid: checked.valid });
   });
+
+  // Cross-record rules see the state the file would produce: existing records not replaced, plus the file's rows.
+  if (entity.rules.length > 0) {
+    const finalState = [...existing.filter((record) => !stagedIds.has(record.id)), ...staged.map((row) => ({ id: row.id, ...row.value }))];
+    for (const row of staged) {
+      if (!row.valid) continue;
+      for (const error of ruleErrors(entity, row.value, { related, existing: finalState.filter((record) => record.id !== row.id), selfId: row.id })) {
+        errors.push({ line: row.line, ...error });
+      }
+    }
+  }
 
   // Unique fields: compare against the final state (existing records not replaced by this file, plus the file's rows).
   for (const key of entity.unique) {

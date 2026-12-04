@@ -14,7 +14,7 @@ const open = (name) => openDatabase({ name, factory: new IDBFactory() });
 describe('entity registry', () => {
   it('has an entity for every store that holds user-entered reference data', () => {
     expect(ENTITY_LIST.map((e) => e.id).sort()).toEqual(
-      ['industrialPanels', 'layeredMaterials', 'materials', 'plywood', 'projects', 'sheetInventory', 'suppliers', 'timberSpecies'],
+      ['cutLists', 'industrialPanels', 'layeredMaterials', 'materials', 'parts', 'plywood', 'projects', 'sheetInventory', 'suppliers', 'timberSpecies'],
     );
     for (const entity of ENTITY_LIST) expect(ENTITIES[entity.id]).toBe(entity);
   });

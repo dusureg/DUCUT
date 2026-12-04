@@ -43,6 +43,12 @@ export const materials = defineEntity({
     { key: 'unitPrice', type: 'number', label: 'f.unitPrice', min: 0 },
     currency,
     supplier,
+    // The next four describe an edge-banding product (category "edge banding"). Its unit must be "m" and the unit price is per metre.
+    { key: 'productCode', type: 'text', label: 'f.productCode', maxLength: 60 },
+    { key: 'bandMaterial', type: 'select', label: 'f.bandMaterial', options: opts('band', ['pvc', 'abs', 'melamine', 'veneer', 'solid-wood', 'aluminium', 'other']) },
+    { key: 'color', type: 'text', label: 'f.color', maxLength: 60 },
+    { key: 'bandThickness', type: 'number', label: 'f.bandThickness', min: 0, minExclusive: true, max: 20 },
+    { key: 'wastePercent', type: 'number', label: 'f.wastePercent', min: 0, max: 100 },
     notes,
   ],
   columns: ['name', 'category', 'unit', 'unitPrice', 'currency', 'supplierId'],
@@ -55,6 +61,8 @@ export const projects = defineEntity({
   idPrefix: 'PRJ',
   fields: [
     { key: 'name', type: 'text', label: 'f.name', required: true },
+    // Short code that starts every part code of the project (for example KIT gives KIT-001). Needed to number parts.
+    { key: 'code', type: 'text', label: 'f.projectCode', maxLength: 10, pattern: '^[A-Z0-9]{2,10}$' },
     { key: 'client', type: 'text', label: 'f.client' },
     { key: 'clientId', type: 'text', label: 'f.clientId', maxLength: 64, pattern: '^[A-Za-z0-9-]{3,64}$' },
     { key: 'status', type: 'select', label: 'f.status', required: true, options: opts('project', ['planned', 'active', 'completed', 'cancelled']), default: 'planned' },
@@ -62,8 +70,8 @@ export const projects = defineEntity({
     { key: 'dueDate', type: 'date', label: 'f.dueDate' },
     notes,
   ],
-  columns: ['name', 'client', 'clientId', 'status', 'dueDate'],
-  unique: ['name'],
+  columns: ['name', 'code', 'client', 'clientId', 'status', 'dueDate'],
+  unique: ['name', 'code'],
 });
 
 export const timberSpecies = defineEntity({
@@ -185,6 +193,67 @@ export const sheetInventory = defineEntity({
   searchKeys: ['location'],
 });
 
-export const ENTITY_LIST = Object.freeze([timberSpecies, plywood, industrialPanels, layeredMaterials, sheetInventory, suppliers, materials, projects]);
+/** The four edges of a part. Length runs west to east: north and south are the long edges, east and west the short ones. */
+export const EDGE_KEYS = Object.freeze(['edgeNorth', 'edgeSouth', 'edgeEast', 'edgeWest']);
+export const PART_MATERIAL_STORES = Object.freeze(['plywood', 'industrialPanels', 'layeredMaterials', 'timberSpecies']);
+
+export const cutLists = defineEntity({
+  id: 'cutLists',
+  store: 'cutLists',
+  idPrefix: 'CUT',
+  fields: [
+    { key: 'name', type: 'text', label: 'f.name', required: true },
+    { key: 'projectId', type: 'ref', label: 'f.project', required: true, to: 'projects' },
+    { key: 'status', type: 'select', label: 'f.status', required: true, options: opts('cutlist', ['draft', 'approved', 'in-production', 'done']), default: 'draft' },
+    notes,
+  ],
+  columns: ['name', 'projectId', 'status'],
+  rules: [
+    // A cut list name is unique inside its project, not across the whole system.
+    (value, { existing }) =>
+      existing.some((other) => other.projectId === value.projectId && String(other.name).trim().toLocaleLowerCase() === value.name.toLocaleLowerCase())
+        ? [{ field: 'name', code: 'DUPLICATE' }]
+        : [],
+  ],
+});
+
+export const parts = defineEntity({
+  id: 'parts',
+  store: 'parts',
+  idPrefix: 'PRT',
+  fields: [
+    { key: 'name', type: 'text', label: 'f.name', required: true },
+    { key: 'projectId', type: 'ref', label: 'f.project', required: true, to: 'projects' },
+    { key: 'cutListId', type: 'ref', label: 'f.cutList', to: 'cutLists' },
+    { key: 'materialId', type: 'ref', label: 'f.material', required: true, to: PART_MATERIAL_STORES },
+    { key: 'length', type: 'number', label: 'f.length', required: true, min: 0, minExclusive: true, max: 100000 },
+    { key: 'width', type: 'number', label: 'f.width', required: true, min: 0, minExclusive: true, max: 100000 },
+    { key: 'thickness', type: 'number', label: 'f.thickness', required: true, min: 0, minExclusive: true, max: 500 },
+    { key: 'quantity', type: 'integer', label: 'f.quantity', required: true, min: 1, max: 10000, default: '1' },
+    { key: 'grain', type: 'select', label: 'f.grain', options: opts('grain', ['none', 'along', 'across']), default: 'none' },
+    { key: 'surface', type: 'select', label: 'f.surface', options: opts('surface', ['any', 'top', 'bottom', 'both']), default: 'any' },
+    { key: 'color', type: 'text', label: 'f.color', maxLength: 60 },
+    ...EDGE_KEYS.map((key) => ({ key, type: 'ref', label: `f.${key}`, to: 'materials' })),
+    { key: 'cuttingAllowance', type: 'number', label: 'f.cuttingAllowance', min: 0, max: 100, default: '0' },
+    { key: 'machiningAllowance', type: 'number', label: 'f.machiningAllowance', min: 0, max: 100, default: '0' },
+    notes,
+  ],
+  columns: ['name', 'cutListId', 'materialId', 'length', 'width', 'thickness', 'quantity', 'grain'],
+  searchKeys: ['name', 'color'],
+  bulkFields: ['materialId', 'cutListId', 'thickness', 'quantity', 'grain', 'surface', 'color', ...EDGE_KEYS, 'cuttingAllowance', 'machiningAllowance'],
+  rules: [
+    (value, { related }) => {
+      const errors = [];
+      const list = value.cutListId === undefined ? null : related.cutLists.get(value.cutListId);
+      if (list && list.projectId !== value.projectId) errors.push({ field: 'cutListId', code: 'CUTLIST_PROJECT' });
+      for (const key of EDGE_KEYS) {
+        if (value[key] !== undefined && related.materials.get(value[key])?.category !== 'edge-banding') errors.push({ field: key, code: 'EDGE_CATEGORY' });
+      }
+      return errors;
+    },
+  ],
+});
+
+export const ENTITY_LIST = Object.freeze([timberSpecies, plywood, industrialPanels, layeredMaterials, sheetInventory, suppliers, materials, projects, cutLists, parts]);
 export const ENTITIES = Object.freeze(Object.fromEntries(ENTITY_LIST.map((entity) => [entity.id, entity])));
 export const ENTITY_BY_STORE = ENTITIES; // entity id equals store name

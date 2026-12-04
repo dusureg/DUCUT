@@ -20,6 +20,8 @@
     "vitest": "^2.1.0"
   },
   "dependencies": {
-    "crypto-js": "^4.2.0"
+    "crypto-js": "^4.2.0",
+    "jsbarcode": "3.12.3",
+    "qrcode-generator": "2.0.4"
   }
 }

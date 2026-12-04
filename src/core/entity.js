@@ -12,6 +12,13 @@ import { STORE_NAMES } from '../database/schema.js';
  *   label: translation key. select options: [{ value, label }] with label a translation key.
  *   ref:   `to` is a store name or a list of store names. The value is the id of a record in one of them.
  *   list:  an array of small records described by `itemFields`.
+ *
+ * Entity-level extras:
+ *   rules:      [(value, context) => [{ field, code, params? }]]  checks that need other records.
+ *               context = { related: { store: Map<id, record> }, existing: record[], selfId: string|null }
+ *               `related` holds every store the entity's ref fields point to; `existing` the other records of
+ *               the same store after the save. Rules run only when the field checks have passed.
+ *   bulkFields: keys of fields that the list page may change on many records at once.
  */
 export const FIELD_TYPES = Object.freeze(['text', 'textarea', 'number', 'integer', 'date', 'select', 'ref', 'boolean', 'list']);
 export const RESERVED_KEYS = Object.freeze(['id', 'createdAt', 'updatedAt']);
@@ -87,6 +94,14 @@ export function defineEntity(definition) {
   for (const key of unique) {
     if (!fields.some((field) => field.key === key && field.type === 'text')) throw new EntityDefinitionError(`${id}: unique key "${key}" must be a text field`);
   }
+  const rules = definition.rules ?? [];
+  if (!Array.isArray(rules) || rules.some((rule) => typeof rule !== 'function')) throw new EntityDefinitionError(`${id}: rules must be an array of functions`);
+  const bulkFields = definition.bulkFields ?? [];
+  for (const key of bulkFields) {
+    const field = fields.find((candidate) => candidate.key === key);
+    if (!field || field.type === 'list' || field.type === 'textarea') throw new EntityDefinitionError(`${id}: bulk field "${key}" must be a simple field`);
+    if (unique.includes(key)) throw new EntityDefinitionError(`${id}: bulk field "${key}" is unique and cannot be set on many records`);
+  }
   const displayKey = definition.displayKey ?? (keys.includes('name') ? 'name' : null);
   if (displayKey !== null && !keys.includes(displayKey)) throw new EntityDefinitionError(`${id}: displayKey "${displayKey}" is not a field`);
 
@@ -98,6 +113,8 @@ export function defineEntity(definition) {
     unique,
     computed,
     displayKey,
+    rules,
+    bulkFields,
   });
 }
 
