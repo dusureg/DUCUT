@@ -305,7 +305,7 @@ export function renderEntityPage(outlet, ctx, entity, { title = t(`entity.${enti
       return;
     }
     const { id, values } = state.editing;
-    const topFields = entity.fields.filter((field) => field.type !== 'list' && field.type !== 'textarea');
+    const topFields = entity.fields.filter((field) => field.type !== 'list' && field.type !== 'textarea' && !field.internal);
     const longFields = entity.fields.filter((field) => field.type === 'textarea');
     const lists = entity.fields.filter((field) => field.type === 'list');
     const formError = state.editing.errors.get('');

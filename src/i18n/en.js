@@ -288,6 +288,7 @@ export default {
   'f.project': 'Project',
   'f.cutList': 'Cut list',
   'f.projectCode': 'Project code (2–10 capital letters or digits)',
+  'f.lastPartCode': 'Last part code issued',
   'f.productCode': 'Product code',
   'f.bandMaterial': 'Edge material (edge banding)',
   'f.color': 'Colour',

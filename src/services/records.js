@@ -5,16 +5,21 @@ export const MAX_IMPORT_ROWS = 5000;
 const ID_PATTERN = /^[A-Za-z0-9_-]{1,64}$/;
 
 export class RecordError extends Error {
-  constructor(message, code = 'RECORD_ERROR') {
+  /** `field` names the form field the problem belongs to, so saves and imports can report it like a validation error. */
+  constructor(message, code = 'RECORD_ERROR', field = '') {
     super(message);
     this.name = 'RecordError';
     this.code = code;
+    this.field = field;
   }
 }
 
 export function newRecordId(prefix, random = defaultRandom) {
   return `${prefix}-${random()}`;
 }
+
+/** Default id generator for saveRecord and importCsv. A custom one is called as makeId(prefix, checkedValue). */
+const randomId = (prefix) => newRecordId(prefix);
 
 function defaultRandom() {
   const bytes = new Uint8Array(5);
@@ -52,6 +57,16 @@ export function ruleErrors(entity, value, { related, existing, selfId }) {
 
 const norm = (text) => String(text).trim().toLocaleLowerCase();
 
+/** Internal fields (kept by the app, not shown in forms) survive an update that does not mention them. */
+function keepInternal(entity, value, previous) {
+  if (!previous) return value;
+  const kept = { ...value };
+  for (const field of entity.fields) {
+    if (field.internal && kept[field.key] === undefined && previous[field.key] !== undefined) kept[field.key] = previous[field.key];
+  }
+  return kept;
+}
+
 function uniqueErrors(entity, value, existing, selfId) {
   const errors = [];
   for (const key of entity.unique) {
@@ -67,12 +82,23 @@ function uniqueErrors(entity, value, existing, selfId) {
  * An update replaces all fields; keys the definition does not know are dropped.
  * @returns {Promise<{ok: true, record: object, created: boolean} | {ok: false, errors: object[]}>}
  */
-export async function saveRecord(db, entity, input, { id = null, now = new Date(), makeId = newRecordId } = {}) {
+export async function saveRecord(db, entity, input, { id = null, now = new Date(), makeId = randomId } = {}) {
   const related = await loadRelated(db, entity);
   const checked = validateRecord(entity, input, { refs: refsOf(related) });
   const existing = await db.getAll(entity.store);
   const errors = [...checked.errors, ...uniqueErrors(entity, checked.value, existing, id)];
   if (checked.valid) errors.push(...ruleErrors(entity, checked.value, { related, existing: existing.filter((record) => record.id !== id), selfId: id }));
+
+  // makeId gets the checked values (a part code depends on the project) and may refuse with a RecordError.
+  let newId = id;
+  if (id === null && errors.length === 0) {
+    try {
+      newId = makeId(entity.idPrefix, checked.value);
+    } catch (error) {
+      if (!(error instanceof RecordError)) throw error;
+      errors.push({ field: error.field, code: error.code });
+    }
+  }
 
   let previous = null;
   if (id !== null) {
@@ -83,8 +109,8 @@ export async function saveRecord(db, entity, input, { id = null, now = new Date(
 
   const timestamp = now.toISOString();
   const record = {
-    id: id ?? makeId(entity.idPrefix),
-    ...checked.value,
+    id: newId,
+    ...keepInternal(entity, checked.value, previous),
     createdAt: previous?.createdAt ?? timestamp,
     updatedAt: timestamp,
   };
@@ -219,7 +245,7 @@ const unguard = (cell) => cell.replace(/^'(?=[=+\-@\t\r])/, '');
  * transaction. If any row is wrong, nothing is written and every problem is returned with its line number.
  * @returns {Promise<{ok: true, created: number, updated: number} | {ok: false, errors: {line: number, field: string, code: string}[]}>}
  */
-export async function importCsv(db, entity, text, { now = new Date(), makeId = newRecordId } = {}) {
+export async function importCsv(db, entity, text, { now = new Date(), makeId = randomId } = {}) {
   let rows;
   try {
     rows = parseCsv(text);
@@ -275,7 +301,16 @@ export async function importCsv(db, entity, text, { now = new Date(), makeId = n
     }
     const checked = validateRecord(entity, input, { refs });
     for (const error of checked.errors) errors.push({ line, ...error });
-    const recordId = id ?? makeId(entity.idPrefix);
+    let recordId = id;
+    if (recordId === null) {
+      try {
+        recordId = checked.valid ? makeId(entity.idPrefix, checked.value) : `${entity.idPrefix}-invalid-${line}`;
+      } catch (error) {
+        if (!(error instanceof RecordError)) throw error;
+        errors.push({ line, field: error.field, code: error.code });
+        recordId = `${entity.idPrefix}-refused-${line}`;
+      }
+    }
     stagedIds.add(recordId);
     staged.push({ line, id: recordId, existing: byId.get(recordId) ?? null, value: checked.value, valid: checked.valid });
   });
@@ -306,7 +341,7 @@ export async function importCsv(db, entity, text, { now = new Date(), makeId = n
 
   const records = staged.map((row) => ({
     id: row.id,
-    ...row.value,
+    ...keepInternal(entity, row.value, row.existing),
     createdAt: row.existing?.createdAt ?? timestamp,
     updatedAt: timestamp,
   }));

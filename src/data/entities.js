@@ -69,6 +69,8 @@ export const projects = defineEntity({
     { key: 'startDate', type: 'date', label: 'f.startDate' },
     { key: 'dueDate', type: 'date', label: 'f.dueDate' },
     notes,
+    // The last part code issued under the current project code. A part code is never issued twice, even after the part is deleted.
+    { key: 'lastPartCode', type: 'text', label: 'f.lastPartCode', internal: true, maxLength: 20, pattern: '^[A-Z0-9]{2,10}-[0-9]+$' },
   ],
   columns: ['name', 'code', 'client', 'clientId', 'status', 'dueDate'],
   unique: ['name', 'code'],

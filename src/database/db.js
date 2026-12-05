@@ -231,6 +231,52 @@ export class Database {
     });
   }
 
+  /**
+   * Puts and removes records in several stores in ONE transaction: every change commits or none does.
+   * `changes` is { storeName: { put?: record[], remove?: id[] } }. Within a store, puts happen before removes.
+   * @returns {Promise<{ put: number, removed: number }>}
+   */
+  async writeChanges(changes) {
+    const names = Object.keys(changes);
+    let put = 0;
+    let removed = 0;
+    for (const name of names) {
+      this.#assertStore(name);
+      const { put: toPut = [], remove: toRemove = [] } = changes[name] ?? {};
+      if (!Array.isArray(toPut) || !Array.isArray(toRemove)) throw new DatabaseError(`Changes for "${name}" must be arrays`, 'INVALID_RECORD');
+      for (const record of toPut) this.#assertRecord(record);
+      for (const id of toRemove) this.#assertId(id);
+      put += toPut.length;
+      removed += toRemove.length;
+    }
+    if (names.length === 0) return { put: 0, removed: 0 };
+    return new Promise((resolve, reject) => {
+      let transaction;
+      try {
+        transaction = this.#idb.transaction(names, 'readwrite');
+      } catch (cause) {
+        reject(new DatabaseError('Cannot open a write transaction', 'TRANSACTION_FAILED', { cause }));
+        return;
+      }
+      transaction.oncomplete = () => resolve({ put, removed });
+      transaction.onabort = () => reject(new DatabaseError('Write was aborted; no data was changed', 'ABORTED', { cause: transaction.error }));
+      try {
+        for (const name of names) {
+          const store = transaction.objectStore(name);
+          for (const record of changes[name].put ?? []) store.put(record);
+          for (const id of changes[name].remove ?? []) store.delete(id);
+        }
+      } catch (cause) {
+        try {
+          transaction.abort();
+        } catch {
+          // transaction already finished
+        }
+        reject(new DatabaseError(`Write failed: ${cause.message}`, 'OPERATION_FAILED', { cause }));
+      }
+    });
+  }
+
   async get(storeName, id) {
     this.#assertId(id);
     const record = await this.#run(storeName, 'readonly', (store) => store.get(id));

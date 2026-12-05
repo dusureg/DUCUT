@@ -114,6 +114,19 @@ export function inputToDraft(input, name = '') {
   };
 }
 
+/**
+ * A cutting job from the parts pages ({ name, sheet|null, rows: [{label, length, width, quantity, rotate}] }) as a draft.
+ * The sheet keeps the default size when the job has none (timber and layered materials have no sheet size).
+ */
+export function jobToDraft(job) {
+  const draft = defaultDraft();
+  draft.name = job.name ?? '';
+  if (job.sheet) draft.sheet = { length: String(job.sheet.length), width: String(job.sheet.width) };
+  draft.parts = job.rows.map((row) => ({ label: row.label, length: String(row.length), width: String(row.width), quantity: String(row.quantity), rotate: row.rotate !== false }));
+  if (draft.parts.length === 0) draft.parts = [emptyPart()];
+  return draft;
+}
+
 const YES = new Set(['yes', 'y', 'true', '1', 'نعم', 'ايوه', 'أيوه', 'ايوة']);
 const NO = new Set(['no', 'n', 'false', '0', 'لا', 'لأ', 'fixed', 'ثابت']);
 

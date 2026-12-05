@@ -7,7 +7,9 @@ import { STORE_NAMES } from '../database/schema.js';
  * rules exist in exactly one place.
  *
  * Field: { key, type, label, required?, min?, max?, minExclusive?, maxLength?, unit?, options?, to?, itemFields?,
- *          minItems?, maxItems?, default? }
+ *          minItems?, maxItems?, default?, internal? }
+ *   internal: the app keeps this value for itself (for example the last part code a project issued). Forms do not
+ *             show it, and saving or importing a record without it keeps the value it had.
  *   types: text, textarea, number, integer, date, select, ref, boolean, list
  *   label: translation key. select options: [{ value, label }] with label a translation key.
  *   ref:   `to` is a store name or a list of store names. The value is the id of a record in one of them.

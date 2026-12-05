@@ -288,6 +288,7 @@ export default {
   'f.project': 'المشروع',
   'f.cutList': 'قائمة القص',
   'f.projectCode': 'رمز المشروع (٢–١٠ أحرف إنجليزية كبيرة أو أرقام)',
+  'f.lastPartCode': 'آخر رمز قطعة صدر',
   'f.productCode': 'رمز المنتج',
   'f.bandMaterial': 'خامة الشريط (شريط الحواف)',
   'f.color': 'اللون',
