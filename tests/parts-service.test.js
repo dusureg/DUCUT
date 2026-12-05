@@ -177,6 +177,66 @@ describe('importParts (CSV)', () => {
   });
 });
 
+describe('importParts scoped to one project', () => {
+  it('needs no projectId column and puts every row into the project', async () => {
+    const ctx = await seed('scope-fill');
+    const csv = `name,length,width,thickness,quantity,materialId\nA,100,50,18,1,${ctx.mdf.id}\nB,200,50,18,2,${ctx.mdf.id}\n`;
+    expect(await importParts(ctx.db, csv, { now: NOW, projectId: ctx.b.id })).toEqual({ ok: true, created: 2, updated: 0 });
+    expect(await ids(ctx.db)).toEqual(['WRD-001', 'WRD-002']);
+    expect((await ctx.db.get('parts', 'WRD-001')).projectId).toBe(ctx.b.id);
+    ctx.db.close();
+  });
+  it('still requires the projectId column when there is no scope', async () => {
+    const ctx = await seed('scope-none');
+    const csv = `name,length,width,thickness,quantity,materialId\nA,100,50,18,1,${ctx.mdf.id}\n`;
+    const result = await importParts(ctx.db, csv, { now: NOW });
+    expect(result).toEqual({ ok: false, errors: [{ line: 1, field: 'projectId', code: 'MISSING_COLUMN' }] });
+    expect(await ids(ctx.db)).toEqual([]);
+    ctx.db.close();
+  });
+  it('accepts rows that name the same project, and a blank cell means the project', async () => {
+    const ctx = await seed('scope-same');
+    const csv = `projectId,name,length,width,thickness,quantity,materialId\n${ctx.a.id},A,100,50,18,1,${ctx.mdf.id}\n,B,100,50,18,1,${ctx.mdf.id}\n`;
+    expect((await importParts(ctx.db, csv, { now: NOW, projectId: ctx.a.id })).created).toBe(2);
+    expect(await ids(ctx.db)).toEqual(['KIT-001', 'KIT-002']);
+    ctx.db.close();
+  });
+  it('refuses a row of another project and imports nothing', async () => {
+    const ctx = await seed('scope-other');
+    const csv = `projectId,name,length,width,thickness,quantity,materialId\n${ctx.a.id},A,100,50,18,1,${ctx.mdf.id}\n${ctx.b.id},B,100,50,18,1,${ctx.mdf.id}\n`;
+    const result = await importParts(ctx.db, csv, { now: NOW, projectId: ctx.a.id });
+    expect(result).toEqual({ ok: false, errors: [{ line: 3, field: 'projectId', code: 'SCOPE' }] });
+    expect(await ids(ctx.db)).toEqual([]);
+    ctx.db.close();
+  });
+  it('refuses a row that would replace a part of another project', async () => {
+    const ctx = await seed('scope-replace');
+    await savePart(ctx.db, input(ctx, { projectId: ctx.b.id }), { now: NOW }); // WRD-001
+    const csv = `id,name,length,width,thickness,quantity,materialId\nWRD-001,Hijack,100,50,18,1,${ctx.mdf.id}\n`;
+    const result = await importParts(ctx.db, csv, { now: NOW, projectId: ctx.a.id });
+    expect(result).toEqual({ ok: false, errors: [{ line: 2, field: 'id', code: 'SCOPE' }] });
+    expect((await ctx.db.get('parts', 'WRD-001')).name).toBe('Door');
+    ctx.db.close();
+  });
+  it('still updates a part of the same project by id', async () => {
+    const ctx = await seed('scope-update');
+    await savePart(ctx.db, input(ctx), { now: NOW }); // KIT-001
+    const csv = `id,name,length,width,thickness,quantity,materialId\nKIT-001,Renamed,720,396,18,2,${ctx.mdf.id}\n`;
+    expect(await importParts(ctx.db, csv, { now: NOW, projectId: ctx.a.id })).toEqual({ ok: true, created: 0, updated: 1 });
+    expect((await ctx.db.get('parts', 'KIT-001')).name).toBe('Renamed');
+    ctx.db.close();
+  });
+  it('a list exported from the project can be imported back into it', async () => {
+    const ctx = await seed('scope-roundtrip');
+    await savePart(ctx.db, input(ctx, { name: 'One' }), { now: NOW });
+    await savePart(ctx.db, input(ctx, { name: 'Two', quantity: '3' }), { now: NOW });
+    const csv = exportCsv(parts, (await ctx.db.getAll('parts')).filter((p) => p.projectId === ctx.a.id));
+    const result = await importParts(ctx.db, csv, { now: NOW, projectId: ctx.a.id });
+    expect(result).toMatchObject({ ok: true, created: 0, updated: 2 });
+    ctx.db.close();
+  });
+});
+
 describe('createParts (rows from JSON or Excel)', () => {
   const row = (ctx, extra = {}) => ({ name: 'Side', materialId: ctx.mdf.id, length: 800, width: 500, thickness: 18, quantity: 2, ...extra });
 

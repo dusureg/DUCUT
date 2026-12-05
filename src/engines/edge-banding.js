@@ -1,4 +1,5 @@
 import { roundTo } from '../utils/number.js';
+import { toCsv } from '../utils/csv.js';
 import { EDGE_SIDES, quantityOf } from './parts.js';
 
 /**
@@ -146,4 +147,16 @@ export function analyzeEdgeBanding(parts, bands, { defaultWastePercent = DEFAULT
     perPart,
     warnings,
   };
+}
+
+export const PRODUCT_COLUMNS = Object.freeze(['product', 'productCode', 'bandMaterial', 'color', 'thickness', 'wastePercent', 'netM', 'wasteM', 'requiredM', 'unitPrice', 'currency', 'cost']);
+
+/** The products of an analysis as CSV with fixed English column names. A product that has no price or cost has empty cells, never zero. */
+export function edgeBandingCsv(analysis) {
+  const cell = (value) => (value === null || value === undefined ? '' : value);
+  const rows = [PRODUCT_COLUMNS];
+  for (const p of analysis.products) {
+    rows.push([p.name ?? p.id, cell(p.productCode), cell(p.bandMaterial), cell(p.color), cell(p.thickness), p.wastePercent, p.netM, p.wasteM, p.requiredM, cell(p.unitPrice), cell(p.currency), cell(p.cost)]);
+  }
+  return toCsv(rows);
 }

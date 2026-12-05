@@ -11,3 +11,17 @@ export function downloadText(filename, content, mime = 'text/plain;charset=utf-8
   setTimeout(() => URL.revokeObjectURL(url), 1000);
   return true;
 }
+
+/**
+ * A file name made from free text (a project or cut list name): letters and digits of any language are kept,
+ * everything else becomes a hyphen, and the result is never empty or longer than 80 characters.
+ */
+export function safeFileName(text, fallback = 'file') {
+  const cleaned = String(text ?? '')
+    .normalize('NFC')
+    .replace(/[^\p{L}\p{N}._]+/gu, '-')
+    .replace(/^[-._]+|[-._]+$/g, '')
+    .slice(0, 80)
+    .replace(/[-._]+$/g, '');
+  return cleaned === '' ? fallback : cleaned;
+}

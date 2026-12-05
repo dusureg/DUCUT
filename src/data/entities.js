@@ -240,8 +240,8 @@ export const parts = defineEntity({
     { key: 'machiningAllowance', type: 'number', label: 'f.machiningAllowance', min: 0, max: 100, default: '0' },
     notes,
   ],
-  columns: ['name', 'cutListId', 'materialId', 'length', 'width', 'thickness', 'quantity', 'grain'],
-  searchKeys: ['name', 'color'],
+  columns: ['id', 'name', 'cutListId', 'materialId', 'length', 'width', 'thickness', 'quantity', 'grain'],
+  searchKeys: ['id', 'name', 'color'],
   bulkFields: ['materialId', 'cutListId', 'thickness', 'quantity', 'grain', 'surface', 'color', ...EDGE_KEYS, 'cuttingAllowance', 'machiningAllowance'],
   rules: [
     (value, { related }) => {

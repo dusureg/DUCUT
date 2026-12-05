@@ -461,6 +461,7 @@ textarea {
 
   .sidebar,
   .no-print,
+  .tabs,
   .notice {
     display: none !important;
   }
@@ -608,4 +609,108 @@ td.actions {
 
 .notice .link-list {
   margin-top: 8px;
+}
+
+/* Row selection and bulk edit */
+th.tick,
+td.tick {
+  width: 1%;
+  padding-inline-end: 4px;
+}
+
+.bulk-panel {
+  border-color: var(--accent);
+}
+
+/* Parts, labels and edge banding */
+.panels {
+  display: grid;
+  gap: var(--gap);
+}
+
+.num {
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+}
+
+.stat-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 24px;
+}
+
+.picker {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--gap);
+  align-items: end;
+}
+
+.picker .field {
+  min-width: 200px;
+}
+
+/* Labels, codes and reports (Phase 4) */
+.form-message.warning {
+  color: var(--warning-text);
+}
+
+.label-preview {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: flex-start;
+}
+
+.label-figure,
+.code-frame {
+  margin: 0;
+  max-width: 100%;
+  background: #fff;
+  border: 1px solid var(--border);
+  line-height: 0;
+}
+
+.code-frame {
+  display: inline-block;
+  padding: 8px;
+}
+
+.field.grow {
+  flex: 1 1 14rem;
+}
+
+.button-row .field.grow {
+  min-width: 12rem;
+}
+
+.report-group {
+  break-inside: avoid-page;
+}
+
+/* The labels exist in the page only while printing (see modules/identification/print.js). */
+#label-print {
+  display: none;
+}
+
+@media print {
+  body.printing-labels #app {
+    display: none !important;
+  }
+
+  body.printing-labels #label-print {
+    display: block;
+  }
+
+  body.printing-labels {
+    margin: 0;
+    background: #fff;
+  }
+}
+
+/* A grid item may not be wider than its column, so a wide table scrolls inside its own wrapper instead of widening the page. */
+.stack > *,
+.panels > *,
+.content > * {
+  min-width: 0;
 }

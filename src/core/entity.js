@@ -85,12 +85,13 @@ export function defineEntity(definition) {
   }
   const columns = definition.columns ?? [...keys.slice(0, 5), ...computedKeys];
   for (const key of columns) {
-    if (!keys.includes(key) && !computedKeys.includes(key)) throw new EntityDefinitionError(`${id}: column "${key}" is not a field`);
+    // "id" is the record's own code, shown as a column when people know records by it (parts).
+    if (key !== 'id' && !keys.includes(key) && !computedKeys.includes(key)) throw new EntityDefinitionError(`${id}: column "${key}" is not a field`);
   }
   const textKeys = fields.filter((field) => field.type === 'text').map((field) => field.key);
   const searchKeys = definition.searchKeys ?? textKeys;
   for (const key of searchKeys) {
-    if (!keys.includes(key)) throw new EntityDefinitionError(`${id}: search key "${key}" is not a field`);
+    if (key !== 'id' && !keys.includes(key)) throw new EntityDefinitionError(`${id}: search key "${key}" is not a field`);
   }
   const unique = definition.unique ?? [];
   for (const key of unique) {

@@ -245,7 +245,13 @@ const unguard = (cell) => cell.replace(/^'(?=[=+\-@\t\r])/, '');
  * transaction. If any row is wrong, nothing is written and every problem is returned with its line number.
  * @returns {Promise<{ok: true, created: number, updated: number} | {ok: false, errors: {line: number, field: string, code: string}[]}>}
  */
-export async function importCsv(db, entity, text, { now = new Date(), makeId = randomId } = {}) {
+/**
+ * @param {{ now?: Date, makeId?: Function, scope?: { field: string, value: string } | null }} [options]
+ *   scope: import into one slice of the store (for example the parts of one project). The column of `scope.field` becomes
+ *   optional; rows without it get `scope.value`; rows for another value, or that would replace a record of another
+ *   value, are errors with code SCOPE.
+ */
+export async function importCsv(db, entity, text, { now = new Date(), makeId = randomId, scope = null } = {}) {
   let rows;
   try {
     rows = parseCsv(text);
@@ -260,7 +266,7 @@ export async function importCsv(db, entity, text, { now = new Date(), makeId = r
   const errors = [];
   for (const column of header) if (!known.has(column)) errors.push({ line: 1, field: column, code: 'UNKNOWN_COLUMN' });
   for (const field of entity.fields) {
-    if (field.required && !header.includes(field.key)) errors.push({ line: 1, field: field.key, code: 'MISSING_COLUMN' });
+    if (field.required && !header.includes(field.key) && field.key !== scope?.field) errors.push({ line: 1, field: field.key, code: 'MISSING_COLUMN' });
   }
   if (new Set(header).size !== header.length) errors.push({ line: 1, field: '', code: 'DUPLICATE_COLUMN' });
   if (errors.length > 0) return { ok: false, errors };
@@ -298,6 +304,15 @@ export async function importCsv(db, entity, text, { now = new Date(), makeId = r
     if (id !== null && (!ID_PATTERN.test(id) || stagedIds.has(id))) {
       errors.push({ line, field: 'id', code: stagedIds.has(id) ? 'DUPLICATE' : 'INVALID_ID' });
       return;
+    }
+    // A scoped import (one project's list) fills in the scope field when the row leaves it out and refuses rows that
+    // belong to another scope, whether by their own value or because the id they replace belongs to another scope.
+    if (scope) {
+      const given = input[scope.field];
+      if (given === undefined || String(given).trim() === '') input[scope.field] = scope.value;
+      else if (given !== scope.value) errors.push({ line, field: scope.field, code: 'SCOPE' });
+      const replaced = id === null ? null : byId.get(id);
+      if (replaced && replaced[scope.field] !== scope.value) errors.push({ line, field: 'id', code: 'SCOPE' });
     }
     const checked = validateRecord(entity, input, { refs });
     for (const error of checked.errors) errors.push({ line, ...error });

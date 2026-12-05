@@ -2,7 +2,7 @@
 
 A browser-based engineering toolkit for furniture factories and joinery workshops: timber calculations, panel and plywood databases, cutting optimisation, production labelling, edge-banding, costing and project records.
 
-**Current status: Phase 1 (foundation), data exchange and repository sync, the cutting sketch (the first part of Phase 5), and the Phase 2 material databases.** The other modules are declared but not implemented. See [Implementation status](#implementation-status).
+**Current status: Phase 1 (foundation), data exchange and repository sync, the Phase 2 material databases, Phase 4 (parts, cut lists, identification labels, barcodes and QR codes, edge banding), and the cutting sketch (the first part of Phase 5).** Phase 3 (timber and log calculators), the rest of Phase 5, Phase 6 (costing, versions, reports) and Phase 7 (backup, PWA) are not built. See [Implementation status](#implementation-status).
 
 ## Architecture
 
@@ -14,13 +14,14 @@ src/
   database/   IndexedDB: schema + versioned migrations, Database wrapper (single and multi-store transactions)
   i18n/       English and Arabic tables, t(), RTL direction, Western/Arabic-Indic numerals
   data/       Record-type definitions (entities) and the timber reference data
-  engines/    Pure calculation code with no browser dependency: packing (cutting layouts), SVG drawing, layered materials, input parsing
-  modules/    settings/ (preferences, data exchange, repository sync, Dusur clients), cutting-optimization/ (the cutting sketch page), dashboard/, planned/
-  services/   data-exchange (JSON export/import), records (save, delete protection, CSV), github-api (REST client), repo-sync, dusur-clients
-  ui/         Generic list/form page for any entity, tabs
+  engines/    Pure calculation code with no browser dependency: packing (cutting layouts), SVG drawing, layered materials, input parsing, parts (sizes, checks, duplicates, cutting jobs), edge banding, piece codes, Code 128 and QR drawing, labels, label paper layout, cut-list files, part import (Excel/JSON/table)
+  modules/    settings/, cutting-optimization/ (the cutting sketch), parts-management/, cut-list/, identification/ (labels and printing), code-tools/ (barcode and QR pages), edge-banding/, dashboard/, planned/
+  services/   data-exchange (JSON export/import), records (save, delete protection, CSV, bulk update), parts (part codes, import, merge), handoff, github-api (REST client), repo-sync, dusur-clients
+  ui/         Generic list/form page for any entity (with bulk edit and project scope), production pages (project and cut-list picker), tabs
   utils/      DOM helper (text is never inserted as HTML), SHA-256, number parsing (Arabic digits), CSV, file download
   styles/     Design tokens (light and dark) and layout
-tests/        Vitest suites (17 files, 377 tests) and a fake GitHub API helper
+tests/        Vitest suites (26 files, 618 tests) and a fake GitHub API helper
+e2e/          Browser checks (Playwright, run by hand): see e2e/README.md
 docs/         DUSUR_PORTAL_PROMPT.md: Claude context for the Dusur portal
 .github/workflows/  test.yml (every push and PR), deploy.yml (main → GitHub Pages)
 .devcontainer/      GitHub Codespaces configuration
@@ -110,6 +111,42 @@ What every page does:
 
 The layered-material weight and balance are simple sums and a mirror-image check. They are not a structural or warping analysis.
 
+## Parts, labels and edge banding (Phase 4)
+
+Six pages work together. Choose a **project** (and optionally a **cut list**) at the top of each.
+
+| Page | What it does |
+|---|---|
+| Parts management | One project's parts: add, edit, search, bulk edit, CSV / Excel / JSON import and CSV export. Totals by material, thickness and size; data checks; duplicate lines with a one-click merge; one cutting job per material and thickness, opened in the cutting sketch with one click |
+| Cut lists | The cut-list records, and a report of a project or cut list grouped by material and thickness: print, CSV, JSON, open in the cutting sketch |
+| Part identification | Labels with a QR code and a Code 128 barcode for every piece. Four sizes or a custom size; one label per page (label printer) or several per A4 page. Preview, print, CSV of piece codes, and a lookup box for scanned or typed codes |
+| Barcodes, QR codes | A Code 128 barcode or QR code for any printable ASCII text up to 80 characters, as SVG or print |
+| Edge-banding | Metres of edge band by product, material, thickness and colour, with a waste allowance and the cost |
+
+### Conventions (they matter when you read a cut list or a label)
+
+- **Sizes are in millimetres.** The part length runs west to east. The north and south edges are the **long** edges (they use the length); the east and west edges are the **short** edges (they use the width).
+- **Grain.** `along` means along the part length, `across` along its width, `none` no direction. A part with grain keeps its direction on the sheet (the sheet's grain runs along the sheet length); only parts with no grain may be turned.
+- **Cut size** = finished size + cutting allowance + machining allowance, added once to each dimension. A part with grain `across` is given to the cutting sketch with its width as its length.
+- **Part codes** are `<project code>-<number>`: `KIT-001`, `KIT-002`… Numbers are per project and **a code is never issued twice**, even after the part was deleted, merged or imported over. Changing a project's code starts the numbering again under the new code. A project needs a code before it can have parts.
+- **Piece codes.** A part line with a quantity of 4 is four pieces, and each gets its own code on its label: `KIT-003-01` … `KIT-003-04` (at least two digits; as many as the quantity needs above 99). The QR code and the barcode both encode exactly this text, and it is printed in words as well. Looking a piece up requires exactly this form.
+- **Edge-band products** are records of the materials catalog (Costing page) with the category `edge-banding`: product code, band material, colour, thickness, waste percent, unit (metres) and price per metre. The default waste allowance is 10 %. A product with no price, or priced per something other than metres, is counted in metres but has no cost, and the total is marked **incomplete**. Currencies are never added together.
+- **Duplicates** are lines of one project with the same name, material, size, grain, face, colour, edges and allowances (notes are not compared). Merging keeps the lowest code, adds the quantities and deletes the others. Labels already printed for deleted lines no longer match a part.
+
+### Importing parts
+
+- **CSV** (the Import CSV button of the list): this app's own columns. Without a `projectId` column the rows go into the chosen project; a row that names another project, or an `id` that belongs to another project, is refused.
+- **Excel (.xlsx, first sheet) and JSON** (the card below the list): the first row holds column names, in English or Arabic (name, length, width, thickness, quantity, material, grain, face, colour, edges, allowances, notes, cut list). Materials, edge bands and cut lists are found by name, product code or id. A name that matches nothing, or more than one record, is an error with its sheet row: nothing is guessed. A "yes" or "x" in an edge column uses the default edge band chosen on the page. A missing quantity column (or a JSON item with no `quantity`) means one piece. Every part gets a new code. Files over 5 MB or 5000 rows are refused.
+- Everything is all or nothing: if any row has a problem, nothing is imported and every problem is listed.
+
+### Printing labels
+
+Labels are drawn as SVG in millimetres, black on white. In the print dialog choose margins "none" and scale "100 % / actual size". **One label per page** makes the page exactly the label size; **A4 sheet** places labels in a grid on A4 and you cut them apart. Pre-cut sticker sheets with their own grid are not supported.
+
+The label drawing warns when the narrowest bar of a barcode is under 0.2 mm, the smallest QR square under 0.3 mm, or when a line of text does not fit. These limits are rules of thumb: **test with your own scanner and printer before using labels in production.** Printing asks for confirmation if any label has such a problem.
+
+**How it was verified.** The label SVG was printed to PDF by Chromium (page count and page size checked: 21 labels gave 21 pages of 100 × 60 mm, an A4 sheet layout gave 6 A4 pages), rasterised at 200 to 300 dpi and decoded with an independent decoder (zxing-cpp). Every QR code and barcode tested decoded to the exact piece code, in English and Arabic pages. A check also confirms that no text of any label template lies outside its label, and that Arabic text is right-to-left. This was done with the scripts in `e2e/`; it needs a real printer test for the paper side.
+
 ## Development
 
 Requirements: Node.js 20 or newer and npm.
@@ -128,10 +165,17 @@ Open the repository in Codespaces. `.devcontainer/devcontainer.json` installs de
 
 ## Testing
 
-`npm test` runs all 17 suites (377 tests):
+`npm test` runs all 26 suites (618 tests). The main ones:
 
 | Suite | Covers |
 |---|---|
+| `parts-model.test.js` | Part, cut-list and project-code records: field rules, references to materials and edge bands, cut list belongs to the part's project, bulk update is all-or-nothing |
+| `parts-engines.test.js` | Cut sizes with allowances, areas and volumes, summaries, duplicate detection, data checks (missing material, thickness mismatch, bigger than the sheet), cutting jobs per material and thickness, edge-banding lengths, waste, cost, currencies, incomplete totals, piece codes and strict lookup |
+| `codes-labels.test.js` | Code 128 symbol structure (start, stop, 11-module symbols) and QR finder patterns and sizes, quiet zones, density warnings, label text fitting, Arabic direction, the always left-to-right root. That the codes really read back is checked in the browser scripts with an independent decoder |
+| `parts-service.test.js` | Code issue (never twice), numbering under a changed code, CSV import in a project scope, JSON/Excel rows, merging, the hand-off to the cutting sketch, atomic multi-store writes |
+| `parts-import.test.js` | Excel/JSON table reading: English and Arabic columns, Arabic digits, materials and bands by name or id, ambiguous and unknown names, row numbers, limits, real `.xlsx` files |
+| `cutlist-export.test.js`, `edge-banding-csv.test.js`, `label-print.test.js` | Cut-list and piece CSV/JSON files, edge-banding CSV, A4 layout and page counts, print style rules, standalone barcode and QR pictures, file names |
+| `i18n-usage.test.js` | Every `t('key')` used in the source exists in English and Arabic, the computed key families are complete, and Arabic uses the same `{placeholders}` |
 | `db.test.js` | Store creation, CRUD, index queries, invalid input, migrations, upgrade with data kept, failing migration |
 | `db-batch.test.js` | Multi-store writes are all-or-nothing, replace touches only listed stores, consistent multi-store reads |
 | `exchange.test.js` | Export shape and sorting, JSON round trip, strict validation, merge and replace imports, invalid files change nothing |
@@ -151,6 +195,8 @@ Open the repository in Codespaces. `.devcontainer/devcontainer.json` installs de
 | `sketch-job.test.js` | SVG escaping and validity, text placement on parts, form-to-engine conversion with row-level errors, pasted-list parsing, CSV output |
 
 IndexedDB comes from `fake-indexeddb` and GitHub from `tests/helpers/fake-github.js`. The fake returns the same status codes the real API uses (404, 409, 422). Browser behaviour was also checked with Playwright against the production build, with the GitHub API mocked at network level: connection test, token storage, client lookup, export download, and the Arabic layout. The database pages were checked the same way (39 checks: add, validation errors, duplicate names, delete protection, CSV export and a bad and a good import, reference-data load, search and sort, the layer editor, sheet stock, Arabic layout, phone width, and a guard against stray "null" text). The cutting sketch was checked the same way (26 checks): Web Worker used, every SVG parses as XML, SVG/CSV/JSON downloads, save and reopen, Arabic and dark themes, a print-to-PDF run with one sheet per page, and no horizontal scroll at phone width.
+
+The Phase 4 pages were checked the same way (see `e2e/`, 150 checks): adding and numbering parts, a deleted code not reissued, duplicate merge, CSV / Excel / JSON import with good and bad files, the hand-off to the cutting sketch, the cut-list report and its downloads, labels in every size, print to PDF and scanning the printed codes back, piece lookup, barcode and QR pages, edge-banding figures, Arabic right-to-left pages with Arabic labels, phone width, and a guard against stray "null" text. These browser scripts are run by hand and are not part of CI.
 
 The test and deploy workflows run `npm test` before building. Deployment stops if any test fails.
 
@@ -187,8 +233,16 @@ No environment variables are required. `VITE_BASE` is set by the deploy workflow
 ## Known limitations
 
 - **Material databases.** Sheet stock is a record only: it is not yet reserved or reduced by a cutting layout. Prices are stored as typed with a currency code; there is no currency conversion. Timber reference values are approximate (see above). There is no import of a supplier price list in a vendor format, only this app's CSV.
-- **Cutting sketch limits.** Dimensions are in millimetres only. Parts are typed or pasted; they are not yet read from the cut-list, parts or sheet-inventory stores, and a saved layout has no project yet. There is no manual dragging of parts with undo and redo, no offcut reuse and no automatic cut sequence for the panel saw. Layout quality is checked for validity and compared with an area lower bound, but there is no benchmark data set. Free (MaxRects) layouts are valid for a CNC router or hand marking, but not every one can be cut edge to edge on a panel saw: choose a guillotine method for that.
-- Apart from the cutting sketch, the modules are not built yet: the calculators, costing, reports, and the parts and materials screens do not exist. Until the materials (Phase 2) and parts (Phase 4) screens exist, the `materials` and `parts` lists in exports are empty.
+- **Cutting sketch limits.** Dimensions are in millimetres only. Parts can now be sent from the parts and cut-list pages (one job per material and thickness), but a saved layout has no project yet, and sheet stock is not reduced by a layout. There is no manual dragging of parts with undo and redo, no offcut reuse and no automatic cut sequence for the panel saw. Layout quality is checked for validity and compared with an area lower bound, but there is no benchmark data set. Free (MaxRects) layouts are valid for a CNC router or hand marking, but not every one can be cut edge to edge on a panel saw: choose a guillotine method for that.
+- **Parts, labels and edge banding.**
+  - Part numbers are per project. Numbering by material (for example one series for each board type) is not built.
+  - Scanning works with a barcode scanner that types into the page (a keyboard-style scanner pressing Enter after the code). **Camera scanning on a phone is not built.**
+  - Labels use the built-in templates or a custom size. Saved custom templates, logos and fonts are not built. Label text is Arial-style; Arabic uses the system's Arabic font.
+  - Printing was checked as a PDF, not on a real label printer. Pre-cut sticker sheets are not supported.
+  - Edge banding is counted on the finished size: cutting and machining allowances are not added to the band length. Corner or radius edges are not handled.
+  - Part import reads the first sheet of an .xlsx file only; .xls and .csv-in-Excel-dialects other than this app's own are not read. The Barcode and QR pages create one code at a time (no list of codes).
+  - A part's material must come from the plywood, industrial panels, layered materials or timber species lists. Only plywood and panels have a sheet size: a job for a layered material or timber opens in the cutting sketch with the default sheet size and a warning to enter the real one.
+- Apart from the cutting sketch and the Phase 4 pages, the modules are not built yet: the calculators (Phase 3), costing, reports and offcuts do not exist. The `costRecords`, `cuttingLayouts` (except saved sketches), `offcuts` and `projectVersions` lists in exports stay empty until those modules exist.
 - The Dusur client file layout has not been checked against a real file. Client lookup supports the CryptoJS passphrase format, optionally wrapped in a JSON field named `data`, `ciphertext`, `encrypted`, `payload` or `content`. Anything else fails with an error.
 - The repository sync writes one file through the GitHub Contents API. GitHub limits apply to the size of a file. The app reports GitHub's error if a snapshot is too large. Large data sets will need a different approach.
 - The app does not yet check the portal repository's own data, and it does not write to the portal's client files.
@@ -204,9 +258,9 @@ No environment variables are required. `VITE_BASE` is set by the deploy workflow
 | 1+ | JSON export and import, GitHub repository sync, Dusur client lookup | **Done**, client file layout unverified |
 | 2 | Plywood, industrial panels, layered materials, sheet inventory, materials entry | **Done** (with the limits above) |
 | 3 | Timber calculator, log formulas, unit conversion | Not started (the timber species database from Phase 2 is available) |
-| 4 | Cut lists, parts entry, identification, QR, barcodes, edge-banding | Not started |
-| 5 | MaxRects, Guillotine, layout editor, offcut reuse | **Partly done.** Done: MaxRects (two heuristics) and guillotine (two split rules), kerf, trim, rotation, sheet limit, Web Worker, SVG/CSV/JSON/print output, saved layouts, tests. Not done: layout editor (drag, undo/redo), offcut reuse, link to parts and sheet stock |
+| 4 | Cut lists, parts entry, identification, QR, barcodes, edge-banding | **Done** (with the limits above): parts with project codes and piece codes, bulk edit, Excel/JSON/CSV import, cut-list report, labels with QR and Code 128 (printed and scanned back), lookup by code, edge-banding quantities and cost |
+| 5 | MaxRects, Guillotine, layout editor, offcut reuse | **Partly done.** Done: MaxRects (two heuristics) and guillotine (two split rules), kerf, trim, rotation, sheet limit, Web Worker, SVG/CSV/JSON/print output, saved layouts, jobs sent from the parts pages, tests. Not done: layout editor (drag, undo/redo), offcut reuse, cut sequence, link to sheet stock |
 | 6 | Projects, costing (direct cost from materials), versioning, suppliers, reports | **Partly done.** Done: project records, materials catalog, suppliers. Not done: cost calculation, direct-cost records, versions, comparison, reports |
 | 7 | Backup and restore, advanced import/export, performance | Not started |
 
-The Dusur portal's Claude context prompt is in `docs/DUSUR_PORTAL_PROMPT.md`. It depends on the parts and materials data from Phases 2 and 4.
+The Dusur portal's Claude context prompt is in `docs/DUSUR_PORTAL_PROMPT.md`. It now describes the parts, piece codes and material counts as they exist. **Direct cost is not available yet**: it needs the Phase 6 cost records, which nothing writes today, and the prompt says so.

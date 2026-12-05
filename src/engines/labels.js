@@ -5,6 +5,9 @@ import { barcodeShape, qrShape } from './codes.js';
  * Production labels as SVG. One label is one piece of one part. Sizes are in millimetres and the drawing is
  * black on white, so it prints the same on any printer and in any colour theme.
  *
+ * The drawing is always left-to-right at its root, whatever page it is shown in: a page set to right-to-left would otherwise
+ * flip what text-anchor means. Arabic text lines set their own direction.
+ *
  * The label shows: project code, piece number ("2/4"), part name, finished size and thickness, material and
  * colour, grain and show-face when they matter, edge-banding by side, and notes. The QR code and the Code 128
  * barcode both encode the piece code exactly (see identification.js), and the code is printed in words as well.
@@ -198,7 +201,7 @@ export function buildLabel(data, { width, height, codes = 'both', qrLevel = 'M' 
 
   const tree = node(
     'svg',
-    { xmlns: 'http://www.w3.org/2000/svg', viewBox: `0 0 ${width} ${height}`, width: `${width}mm`, height: `${height}mm`, role: 'img', 'aria-label': `${data.code} ${data.name}` },
+    { xmlns: 'http://www.w3.org/2000/svg', viewBox: `0 0 ${width} ${height}`, width: `${width}mm`, height: `${height}mm`, direction: 'ltr', role: 'img', 'aria-label': `${data.code} ${data.name}` },
     node('title', {}, `${data.code} ${data.name}`),
     children,
   );

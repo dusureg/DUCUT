@@ -3,10 +3,11 @@ import { t, formatNumber } from '../../i18n/index.js';
 import { ALGORITHMS, PackingError, validateLayout } from '../../engines/packing.js';
 import { buildSheetSketch, partOrderOf } from '../../engines/layout-sketch.js';
 import { toDom, toSvgFile } from '../../engines/svg.js';
-import { defaultDraft, draftToInput, emptyPart, inputToDraft, isBlankPart, parsePartsText, placementsToCsv } from '../../engines/job.js';
+import { defaultDraft, draftToInput, emptyPart, inputToDraft, isBlankPart, jobToDraft, parsePartsText, placementsToCsv } from '../../engines/job.js';
 import { runPacking } from './run.js';
 import { downloadText } from '../../utils/download.js';
 import { messageBox, setMessage } from '../settings/form-helpers.js';
+import { takeCuttingHandoff } from '../../services/handoff.js';
 
 const STORE = 'cuttingLayouts';
 
@@ -78,7 +79,26 @@ function cellInput({ value, onInput, label, inputmode, ltr = true, id }) {
 
 /* ---------- page ---------- */
 
+/** A job handed over from the parts or cut list pages replaces the draft once; nothing is calculated until the person asks. */
+function applyHandoff() {
+  const job = takeCuttingHandoff();
+  if (!job) return null;
+  state.draft = jobToDraft(job);
+  state.input = null;
+  state.result = null;
+  state.stale = false;
+  state.calcKey = null;
+  state.saved = null;
+  state.pasteText = '';
+  return job;
+}
+
 export function render(outlet, ctx) {
+  const handedOver = applyHandoff();
+  if (handedOver) {
+    state.messages = [{ kind: 'success', text: t('cut.handoff', { name: handedOver.name ?? '', count: handedOver.rows.length }) }];
+    if (!handedOver.sheet) state.messages.push({ kind: 'warning', text: t('cut.handoffNoSheet') });
+  }
   const numerals = () => ctx.preferences.numerals;
   const fmt = (value, digits = 2) => formatNumber(value, { numerals: numerals(), maximumFractionDigits: digits });
   const percent = (ratio) => `${fmt(ratio * 100, 1)}%`;

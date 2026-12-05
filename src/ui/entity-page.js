@@ -2,7 +2,7 @@ import { h, appendChildren, setChildren } from '../utils/dom.js';
 import { t, formatNumber, getLocale } from '../i18n/index.js';
 import { ENTITY_BY_STORE, ENTITY_LIST } from '../data/entities.js';
 import { refTargets } from '../core/entity.js';
-import { saveRecord, deleteRecord, exportCsv, importCsv, seedMissing } from '../services/records.js';
+import { saveRecord, deleteRecord, exportCsv, importCsv, seedMissing, bulkUpdate } from '../services/records.js';
 import { downloadText } from '../utils/download.js';
 
 const PAGE_SIZE = 20;
@@ -15,9 +15,23 @@ const MAX_SHOWN_PROBLEMS = 12;
  * @param {HTMLElement} outlet
  * @param {object} ctx     app context (db, preferences)
  * @param {object} entity  a defined entity
- * @param {{title?: string, level?: 1|2}} [options]
+ * @param {object} [options]
+ * @param {string} [options.title]
+ * @param {1|2} [options.level]
+ * @param {{key: string, value: string}} [options.scope]  show only records whose `key` equals `value`; new records get it
+ *        and the form does not ask for it
+ * @param {(values: object, info: {id: string|null}) => Promise<object>} [options.save]  replaces saveRecord (same result shape)
+ * @param {(text: string) => Promise<object>} [options.importer]  replaces the CSV import (same result shape)
+ * @param {(fieldKey: string, record: object) => boolean} [options.refFilter]  which records a reference field may offer
+ * @param {(records: object[]) => void} [options.onLoaded]  called after every (re)load with the records shown
+ * @param {string} [options.exportName]  file name stem of the CSV export
  */
-export function renderEntityPage(outlet, ctx, entity, { title = t(`entity.${entity.id}`), level = 1 } = {}) {
+export function renderEntityPage(
+  outlet,
+  ctx,
+  entity,
+  { title = t(`entity.${entity.id}`), level = 1, scope = null, save: saveOverride = null, importer = null, refFilter = null, onLoaded = null, exportName = entity.id } = {},
+) {
   const numerals = () => ctx.preferences.numerals;
   const fmt = (value, digits = 2) => formatNumber(value, { numerals: numerals(), maximumFractionDigits: digits });
   const alive = () => outlet.isConnected;
@@ -31,23 +45,29 @@ export function renderEntityPage(outlet, ctx, entity, { title = t(`entity.${enti
     editing: null, // { id, values, errors: Map }
     message: null, // { kind, text }
     loaded: false,
+    selected: new Set(), // ids ticked for bulk editing
+    bulk: { key: entity.bulkFields[0] ?? null, holder: {}, errors: new Map() },
   };
 
-  const slots = { message: h('div', { role: 'status', 'aria-live': 'polite' }), form: h('div'), table: h('div') };
+  const slots = { message: h('div', { role: 'status', 'aria-live': 'polite' }), form: h('div'), bulk: h('div'), table: h('div') };
 
   /* ---------- data ---------- */
 
   async function load() {
-    state.records = await ctx.db.getAll(entity.store);
+    const all = await ctx.db.getAll(entity.store);
+    state.records = scope ? all.filter((record) => record[scope.key] === scope.value) : all;
+    const present = new Set(state.records.map((record) => record.id));
+    for (const id of [...state.selected]) if (!present.has(id)) state.selected.delete(id);
     state.options = {};
     for (const store of refTargets(entity)) {
       const target = ENTITY_BY_STORE[store];
       const rows = await ctx.db.getAll(store);
       state.options[store] = rows
-        .map((row) => ({ id: row.id, store, label: String(row[target?.displayKey] ?? row.id) }))
+        .map((row) => ({ id: row.id, store, record: row, label: String(row[target?.displayKey] ?? row.id) }))
         .sort((a, b) => a.label.localeCompare(b.label, getLocale()));
     }
     state.loaded = true;
+    onLoaded?.(state.records);
   }
 
   const refLabel = (id) => {
@@ -85,6 +105,7 @@ export function renderEntityPage(outlet, ctx, entity, { title = t(`entity.${enti
   }
 
   const columnLabel = (key) => {
+    if (key === 'id') return t('f.code');
     const computed = entity.computed.find((column) => column.key === key);
     return t(computed ? computed.label : entity.fields.find((field) => field.key === key).label);
   };
@@ -146,6 +167,7 @@ export function renderEntityPage(outlet, ctx, entity, { title = t(`entity.${enti
       else if (field.type === 'list') values[field.key] = [];
       else values[field.key] = field.default ?? '';
     }
+    if (scope) values[scope.key] = scope.value;
     return values;
   }
 
@@ -178,9 +200,9 @@ export function renderEntityPage(outlet, ctx, entity, { title = t(`entity.${enti
   const nextId = () => `ep-${entity.id}-${(idCounter += 1)}`;
 
   /** One input for one field. `holder[key]` is the live value; the page never reads the DOM on save. */
-  function control(field, holder, key, errorPath) {
+  function control(field, holder, key, errorPath, errors = state.editing.errors) {
     const id = nextId();
-    const error = state.editing.errors.get(errorPath);
+    const error = errors.get(errorPath);
     const common = { id, 'aria-invalid': error ? 'true' : undefined, 'aria-describedby': error ? `${id}-error` : undefined };
     let input;
     switch (field.type) {
@@ -196,7 +218,9 @@ export function renderEntityPage(outlet, ctx, entity, { title = t(`entity.${enti
           field.type === 'select'
             ? field.options.map((option) => ({ value: option.value, label: t(option.label) }))
             : (Array.isArray(field.to) ? field.to : [field.to]).flatMap((store) =>
-                (state.options[store] ?? []).map((row) => ({ value: row.id, label: Array.isArray(field.to) && field.to.length > 1 ? `${row.label} (${t(`entity.${store}`)})` : row.label })),
+                (state.options[store] ?? [])
+                  .filter((row) => row.id === holder[key] || !refFilter || refFilter(field.key, row.record))
+                  .map((row) => ({ value: row.id, label: Array.isArray(field.to) && field.to.length > 1 ? `${row.label} (${t(`entity.${store}`)})` : row.label })),
               );
         input = h(
           'select',
@@ -242,9 +266,9 @@ export function renderEntityPage(outlet, ctx, entity, { title = t(`entity.${enti
     }
   }
 
-  function fieldRow(field, holder, key, errorPath) {
-    const { id, input, inline, empty } = control(field, holder, key, errorPath);
-    const error = state.editing.errors.get(errorPath);
+  function fieldRow(field, holder, key, errorPath, errors = state.editing.errors) {
+    const { id, input, inline, empty } = control(field, holder, key, errorPath, errors);
+    const error = errors.get(errorPath);
     const label = t(field.label) + (field.required ? ' *' : '');
     return h(
       'div',
@@ -305,7 +329,8 @@ export function renderEntityPage(outlet, ctx, entity, { title = t(`entity.${enti
       return;
     }
     const { id, values } = state.editing;
-    const topFields = entity.fields.filter((field) => field.type !== 'list' && field.type !== 'textarea' && !field.internal);
+    const shown = (field) => !field.internal && field.key !== scope?.key;
+    const topFields = entity.fields.filter((field) => field.type !== 'list' && field.type !== 'textarea' && shown(field));
     const longFields = entity.fields.filter((field) => field.type === 'textarea');
     const lists = entity.fields.filter((field) => field.type === 'list');
     const formError = state.editing.errors.get('');
@@ -335,9 +360,18 @@ export function renderEntityPage(outlet, ctx, entity, { title = t(`entity.${enti
   async function save() {
     const { id, values } = state.editing;
     try {
-      const result = await saveRecord(ctx.db, entity, values, { id });
+      const result = await (saveOverride ? saveOverride(values, { id }) : saveRecord(ctx.db, entity, values, { id }));
       if (!result.ok) {
-        state.editing.errors = new Map(result.errors.map((error) => [error.field, errorText(error)]));
+        // A problem with a field the form does not show (the scope field, an internal one) goes to the top of the form.
+        const visible = new Set(entity.fields.filter((field) => !field.internal && field.key !== scope?.key).map((field) => field.key));
+        const errors = new Map();
+        const general = [];
+        for (const error of result.errors) {
+          if (visible.has(error.field)) errors.set(error.field, errorText(error));
+          else general.push(errorText(error));
+        }
+        if (general.length > 0) errors.set('', general.join(' '));
+        state.editing.errors = errors;
         showMessage('error', t('ep.fixFields'));
         drawForm();
         slots.form.querySelector('.invalid input, .invalid select, .invalid textarea')?.focus();
@@ -352,6 +386,72 @@ export function renderEntityPage(outlet, ctx, entity, { title = t(`entity.${enti
     } catch (error) {
       showMessage('error', t('ep.failed', { message: error.message }));
     }
+  }
+
+  /* ---------- bulk edit ---------- */
+
+  function drawBulk() {
+    if (entity.bulkFields.length === 0 || state.selected.size === 0) {
+      slots.bulk.replaceChildren();
+      return;
+    }
+    const { bulk } = state;
+    const field = entity.fields.find((candidate) => candidate.key === bulk.key);
+    const choose = h(
+      'select',
+      { id: nextId(), 'aria-label': t('ep.bulkField') },
+      entity.bulkFields.map((key) => h('option', { value: key, selected: key === bulk.key }, t(entity.fields.find((candidate) => candidate.key === key).label))),
+    );
+    choose.addEventListener('change', () => {
+      bulk.key = choose.value;
+      bulk.holder = {};
+      bulk.errors = new Map();
+      drawBulk();
+    });
+    bulk.holder[field.key] ??= field.type === 'boolean' ? false : '';
+    const value = fieldRow({ ...field, required: false }, bulk.holder, field.key, field.key, bulk.errors);
+    const apply = h('button', { type: 'button', class: 'primary' }, t('ep.bulkApply', { count: fmt(state.selected.size, 0) }));
+    apply.addEventListener('click', async () => {
+      apply.disabled = true;
+      try {
+        const result = await bulkUpdate(ctx.db, entity, [...state.selected], { [field.key]: bulk.holder[field.key] });
+        if (result.ok) {
+          state.selected.clear();
+          bulk.holder = {};
+          bulk.errors = new Map();
+          await load();
+          if (!alive()) return;
+          showMessage('success', t('ep.bulkDone', { count: fmt(result.updated, 0) }));
+          drawBulk();
+          drawTable();
+        } else {
+          const names = new Map(state.records.map((record) => [record.id, String(record[entity.displayKey] ?? record.id)]));
+          const lines = result.errors.slice(0, MAX_SHOWN_PROBLEMS).map((error) => t('ep.bulkProblem', { name: names.get(error.id) ?? error.id ?? '', message: errorText(error) }));
+          if (result.errors.length > MAX_SHOWN_PROBLEMS) lines.push(t('ep.importMore', { count: fmt(result.errors.length - MAX_SHOWN_PROBLEMS, 0) }));
+          showMessage('error', t('ep.bulkFailed'), lines);
+          apply.disabled = false;
+        }
+      } catch (error) {
+        showMessage('error', t('ep.failed', { message: error.message }));
+        apply.disabled = false;
+      }
+    });
+    const clear = h('button', { type: 'button' }, t('ep.bulkClear'));
+    clear.addEventListener('click', () => {
+      state.selected.clear();
+      drawBulk();
+      drawTable();
+    });
+    slots.bulk.replaceChildren(
+      h(
+        'section',
+        { class: 'card stack bulk-panel', 'aria-label': t('ep.bulkTitle') },
+        h('h3', {}, t('ep.bulkTitle')),
+        h('p', { class: 'muted flush' }, t('ep.selected', { count: fmt(state.selected.size, 0) })),
+        h('div', { class: 'form-grid' }, h('div', { class: 'field' }, h('label', { for: choose.id }, h('span', {}, t('ep.bulkField'))), choose), value),
+        h('div', { class: 'button-row' }, apply, clear),
+      ),
+    );
   }
 
   /* ---------- table ---------- */
@@ -394,6 +494,18 @@ export function renderEntityPage(outlet, ctx, entity, { title = t(`entity.${enti
       return;
     }
 
+    const bulkable = entity.bulkFields.length > 0;
+    const allSelected = all.length > 0 && all.every((record) => state.selected.has(record.id));
+    const selectAll = h('input', { type: 'checkbox', checked: allSelected, 'aria-label': t('ep.selectAll', { count: fmt(all.length, 0) }) });
+    selectAll.addEventListener('change', () => {
+      for (const record of all) {
+        if (selectAll.checked) state.selected.add(record.id);
+        else state.selected.delete(record.id);
+      }
+      drawBulk();
+      drawTable();
+    });
+
     const headCells = entity.columns.map((key) => {
       const active = state.sort.key === key;
       return h(
@@ -416,10 +528,18 @@ export function renderEntityPage(outlet, ctx, entity, { title = t(`entity.${enti
       );
     });
 
-    const body = shown.map((record) =>
-      h(
+    const body = shown.map((record) => {
+      const tick = h('input', { type: 'checkbox', checked: state.selected.has(record.id), 'aria-label': t('ep.selectRow', { name: String(record[entity.displayKey] ?? record.id) }) });
+      tick.addEventListener('change', () => {
+        if (tick.checked) state.selected.add(record.id);
+        else state.selected.delete(record.id);
+        drawBulk();
+        selectAll.checked = all.every((candidate) => state.selected.has(candidate.id));
+      });
+      return h(
         'tr',
         {},
+        bulkable ? h('td', { class: 'tick' }, tick) : null,
         entity.columns.map((key) => h('td', {}, cellText(record, key))),
         h(
           'td',
@@ -428,15 +548,15 @@ export function renderEntityPage(outlet, ctx, entity, { title = t(`entity.${enti
           ' ',
           h('button', { type: 'button', onclick: () => remove(record) }, t('ep.delete')),
         ),
-      ),
-    );
+      );
+    });
 
     setChildren(
       slots.table,
       h('p', { class: 'muted' }, t('ep.count', { shown: fmt(all.length, 0), total: fmt(state.records.length, 0) })),
       all.length === 0
         ? h('p', { class: 'muted' }, t('ep.noMatches'))
-        : h('div', { class: 'table-wrap' }, h('table', {}, h('thead', {}, h('tr', {}, headCells, h('th', {}, ''))), h('tbody', {}, body))),
+        : h('div', { class: 'table-wrap' }, h('table', {}, h('thead', {}, h('tr', {}, bulkable ? h('th', { class: 'tick' }, selectAll) : null, headCells, h('th', {}, ''))), h('tbody', {}, body))),
       pages > 1
         ? h(
             'div',
@@ -464,7 +584,8 @@ export function renderEntityPage(outlet, ctx, entity, { title = t(`entity.${enti
       file.value = '';
       if (!chosen) return;
       try {
-        const result = await importCsv(ctx.db, entity, await chosen.text());
+        const text = await chosen.text();
+        const result = await (importer ? importer(text) : importCsv(ctx.db, entity, text));
         if (result.ok) {
           await load();
           showMessage('success', t('ep.imported', { created: fmt(result.created, 0), updated: fmt(result.updated, 0) }));
@@ -486,7 +607,7 @@ export function renderEntityPage(outlet, ctx, entity, { title = t(`entity.${enti
       { class: 'toolbar' },
       search,
       h('button', { type: 'button', class: 'primary', onclick: () => openForm() }, t('ep.add')),
-      h('button', { type: 'button', onclick: () => downloadText(`${entity.id}.csv`, exportCsv(entity, state.records), 'text/csv;charset=utf-8') }, t('ep.exportCsv')),
+      h('button', { type: 'button', onclick: () => downloadText(`${exportName}.csv`, exportCsv(entity, state.records), 'text/csv;charset=utf-8') }, t('ep.exportCsv')),
       h('button', { type: 'button', onclick: () => file.click() }, t('ep.importCsv')),
       file,
       entity.seed
@@ -526,6 +647,7 @@ export function renderEntityPage(outlet, ctx, entity, { title = t(`entity.${enti
     toolbar(),
     slots.message,
     slots.form,
+    slots.bulk,
     h('section', { class: 'card stack' }, slots.table),
   );
   drawTable();

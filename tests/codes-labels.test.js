@@ -1,3 +1,4 @@
+import { codeImage } from '../src/engines/code-image.js';
 import { describe, it, expect } from 'vitest';
 import { code128Modules, qrMatrix, barcodeShape, qrShape, CodeError, BARCODE_QUIET_MODULES, QR_QUIET_MODULES, MAX_CODE_LENGTH } from '../src/engines/codes.js';
 import { buildLabel, detailLines, fitText, estimateWidth, tileLabels, isRtlText, LABEL_TEMPLATES, DEFAULT_CAPTIONS, MIN_BAR_MM } from '../src/engines/labels.js';
@@ -168,6 +169,14 @@ describe('buildLabel', () => {
     const svg = text(buildLabel(data({ name: 'باب خزانة' }), { width: 100, height: 60 }));
     expect(svg).toContain('direction="rtl"');
     expect(text(buildLabel(data(), { width: 100, height: 60 }))).not.toContain('direction="rtl"');
+  });
+  it('is always left-to-right at the root, so a right-to-left page cannot flip where the text sits', () => {
+    for (const name of ['Door', 'باب خزانة']) {
+      const svg = text(buildLabel(data({ name }), { width: 100, height: 60 }));
+      expect(svg).toMatch(/^<svg [^>]*direction="ltr"/);
+    }
+    const code = text(codeImage('barcode', 'KIT-001-01', { width: 60, height: 20 }));
+    expect(code).toMatch(/^<svg [^>]*direction="ltr"/);
   });
   it('reports a barcode that is too dense to scan reliably, and says how narrow the bars are', () => {
     const tiny = buildLabel(data({ id: 'A-VERY-LONG-PART-CODE-WITH-MANY-CHARACTERS-0123456789' }), { width: 30, height: 20, codes: 'barcode' });

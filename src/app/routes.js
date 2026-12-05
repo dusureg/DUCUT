@@ -15,6 +15,12 @@ export const IMPLEMENTED = Object.freeze({
   timber: () => import('../modules/timber/index.js'),
   costing: () => import('../modules/costing/index.js'),
   projects: () => import('../modules/projects/index.js'),
+  'parts-management': () => import('../modules/parts-management/index.js'),
+  'cut-list': () => import('../modules/cut-list/index.js'),
+  identification: () => import('../modules/identification/index.js'),
+  barcode: () => import('../modules/code-tools/index.js'),
+  qr: () => import('../modules/code-tools/index.js'),
+  'edge-banding': () => import('../modules/edge-banding/index.js'),
 });
 
 const planned = () => import('../modules/planned/index.js');

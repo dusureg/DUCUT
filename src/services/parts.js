@@ -93,10 +93,14 @@ function idsInCsv(csvText) {
   }
 }
 
-/** Imports parts from CSV text. Rows without an id get the next code of their project. All or nothing. */
-export async function importParts(db, csvText, { now = new Date() } = {}) {
+/**
+ * Imports parts from CSV text. Rows without an id get the next code of their project. All or nothing.
+ * With `projectId` the import belongs to that one project: the projectId column becomes optional and rows of another project are refused.
+ */
+export async function importParts(db, csvText, { now = new Date(), projectId = null } = {}) {
   const maker = await partIdMaker(db, { reserved: idsInCsv(csvText) });
-  const result = await importCsv(db, partsEntity, csvText, { now, makeId: maker.make });
+  const scope = projectId ? { field: 'projectId', value: projectId } : null;
+  const result = await importCsv(db, partsEntity, csvText, { now, makeId: maker.make, scope });
   if (result.ok) await commitIssuedCodes(db, maker.issued(), { now });
   return result;
 }
@@ -172,23 +176,28 @@ export async function mergeParts(db, ids, { now = new Date() } = {}) {
  * Plywood and panels have a sheet size and thickness; a layered material has a total thickness only; timber has neither.
  */
 export async function loadMaterialLookup(db) {
+  return (await loadMaterialIndex(db)).lookup;
+}
+
+/** The lookup function and the list of every material a part may use ({ id, name, kind }), for matching names in imports. */
+export async function loadMaterialIndex(db) {
   const [plywood, panels, layered, timber] = await Promise.all(['plywood', 'industrialPanels', 'layeredMaterials', 'timberSpecies'].map((store) => db.getAll(store)));
   const map = new Map();
   for (const record of plywood) map.set(record.id, { name: record.name, kind: 'plywood', thickness: record.thickness, sheet: { length: record.length, width: record.width } });
   for (const record of panels) map.set(record.id, { name: record.name, kind: 'panel', thickness: record.thickness, sheet: { length: record.length, width: record.width } });
   for (const record of layered) map.set(record.id, { name: record.name, kind: 'layered', thickness: analyzeLayers(record.layers).totalThickness, sheet: null });
   for (const record of timber) map.set(record.id, { name: record.commonName, kind: 'timber', thickness: null, sheet: null });
-  return (id) => map.get(id) ?? null;
+  return { lookup: (id) => map.get(id) ?? null, choices: [...map].map(([id, material]) => ({ id, name: material.name, kind: material.kind })) };
 }
 
 /** Everything the production pages need, read together. */
 export async function loadProduction(db) {
-  const [projects, cutLists, parts, materials, lookup] = await Promise.all([
+  const [projects, cutLists, parts, materials, index] = await Promise.all([
     db.getAll('projects'),
     db.getAll('cutLists'),
     db.getAll('parts'),
     db.getAll('materials'),
-    loadMaterialLookup(db),
+    loadMaterialIndex(db),
   ]);
   return {
     projects: projects.sort((a, b) => String(a.name).localeCompare(String(b.name))),
@@ -196,6 +205,7 @@ export async function loadProduction(db) {
     parts,
     materials,
     bands: new Map(materials.map((record) => [record.id, record])),
-    lookup,
+    lookup: index.lookup,
+    materialChoices: index.choices.sort((a, b) => a.name.localeCompare(b.name)),
   };
 }
