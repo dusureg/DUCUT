@@ -10,13 +10,13 @@ describe('schema', () => {
     expect(MIGRATIONS.at(-1).version).toBe(DB_VERSION);
   });
 
-  it('defines all stores required by the specification', () => {
+  it('defines all stores required by the specification, plus the saved calculations added in version 2', () => {
     const required = [
       'projects', 'timberSpecies', 'plywood', 'industrialPanels', 'materials', 'layeredMaterials',
       'sheetInventory', 'parts', 'cutLists', 'cuttingLayouts', 'offcuts', 'suppliers',
       'costRecords', 'settings', 'projectVersions',
     ];
-    expect([...STORE_NAMES].sort()).toEqual([...required].sort());
+    expect([...STORE_NAMES].sort()).toEqual([...required, 'calculations'].sort());
   });
 });
 

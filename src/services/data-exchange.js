@@ -1,4 +1,4 @@
-import { DB_VERSION, STORE_NAMES } from '../database/schema.js';
+import { DB_VERSION, STORE_NAMES, STORE_SINCE } from '../database/schema.js';
 
 /**
  * Portable JSON export format. Shape:
@@ -7,6 +7,8 @@ import { DB_VERSION, STORE_NAMES } from '../database/schema.js';
  *   exportedAt: <ISO string>,
  *   stores: { <storeName>: [ { id, ...fields }, ... ], ... }   // every exchanged store, always present
  * }
+ * A file made by an older version of the app lacks the stores that were added later (see STORE_SINCE). Those are
+ * accepted and read as empty, so an old backup still restores. A store that the file's own version has must be there.
  */
 export const EXPORT_FORMAT = 'timber-industrial-export';
 export const EXPORT_FORMAT_VERSION = 1;
@@ -77,13 +79,18 @@ export function validateExport(data) {
   if (unknown.length > 0) {
     throw new ExchangeError(`Unknown stores in export: ${unknown.join(', ')}.`, 'UNKNOWN_STORE');
   }
-  const missing = EXCHANGED_STORES.filter((name) => !names.includes(name));
+  const sinceOf = (name) => STORE_SINCE[name] ?? 1;
+  const missing = EXCHANGED_STORES.filter((name) => sinceOf(name) <= data.schemaVersion && !names.includes(name));
   if (missing.length > 0) {
     throw new ExchangeError(`Export is missing stores: ${missing.join(', ')}.`, 'MISSING_STORE');
   }
 
   const stores = {};
   for (const name of EXCHANGED_STORES) {
+    if (!names.includes(name)) {
+      stores[name] = []; // a store added after this file was made
+      continue;
+    }
     const records = data.stores[name];
     if (!Array.isArray(records)) {
       throw new ExchangeError(`Store "${name}" must be a list.`, 'INVALID_STORE');

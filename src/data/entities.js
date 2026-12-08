@@ -256,6 +256,44 @@ export const parts = defineEntity({
   ],
 });
 
-export const ENTITY_LIST = Object.freeze([timberSpecies, plywood, industrialPanels, layeredMaterials, sheetInventory, suppliers, materials, projects, cutLists, parts]);
+/** The calculators whose inputs can be saved (the ids are also the translation keys opt.calc.<id>). */
+export const CALC_TOOLS = Object.freeze(['rectangular', 'cylindrical', 'irregular', 'log', 'material-timber', 'material-sheet']);
+
+// A calculator's state is text the person typed plus the unit and option they chose, so it is saved as it was
+// typed: a list of key/value pairs, and a list of rows for the stations of an irregular piece. The figures are
+// worked out again when a saved calculation is opened; `summary` keeps the headline figures as they were when it was saved.
+const pair = [
+  { key: 'key', type: 'text', label: 'f.key', required: true, maxLength: 40, pattern: '^[A-Za-z][A-Za-z0-9]*$' },
+  { key: 'value', type: 'text', label: 'f.value', maxLength: 60 },
+];
+const stationRow = [
+  { key: 'position', type: 'text', label: 'f.position', maxLength: 30 },
+  { key: 'size1', type: 'text', label: 'f.size1', maxLength: 30 },
+  { key: 'size2', type: 'text', label: 'f.size2', maxLength: 30 },
+];
+const duplicateKeys = (field, value) => {
+  const keys = (value[field] ?? []).map((item) => item.key);
+  return new Set(keys).size === keys.length ? [] : [{ field, code: 'DUPLICATE' }];
+};
+
+export const calculations = defineEntity({
+  id: 'calculations',
+  store: 'calculations',
+  idPrefix: 'CAL',
+  fields: [
+    { key: 'name', type: 'text', label: 'f.name', required: true, maxLength: 120 },
+    { key: 'tool', type: 'select', label: 'f.tool', required: true, options: opts('calc', CALC_TOOLS) },
+    { key: 'projectId', type: 'ref', label: 'f.project', to: 'projects' },
+    { key: 'values', type: 'list', label: 'f.values', itemFields: pair, maxItems: 60 },
+    { key: 'rows', type: 'list', label: 'f.rows', itemFields: stationRow, maxItems: 200 },
+    { key: 'summary', type: 'list', label: 'f.summary', itemFields: pair, maxItems: 20 },
+    notes,
+  ],
+  columns: ['name', 'tool', 'projectId'],
+  searchKeys: ['name'],
+  rules: [(value) => [...duplicateKeys('values', value), ...duplicateKeys('summary', value)]],
+});
+
+export const ENTITY_LIST = Object.freeze([timberSpecies, plywood, industrialPanels, layeredMaterials, sheetInventory, suppliers, materials, projects, cutLists, parts, calculations]);
 export const ENTITIES = Object.freeze(Object.fromEntries(ENTITY_LIST.map((entity) => [entity.id, entity])));
 export const ENTITY_BY_STORE = ENTITIES; // entity id equals store name

@@ -2,7 +2,7 @@
 
 A browser-based engineering toolkit for furniture factories and joinery workshops: timber calculations, panel and plywood databases, cutting optimisation, production labelling, edge-banding, costing and project records.
 
-**Current status: Phase 1 (foundation), data exchange and repository sync, the Phase 2 material databases, Phase 4 (parts, cut lists, identification labels, barcodes and QR codes, edge banding), and the cutting sketch (the first part of Phase 5).** Phase 3 (timber and log calculators), the rest of Phase 5, Phase 6 (costing, versions, reports) and Phase 7 (backup, PWA) are not built. See [Implementation status](#implementation-status).
+**Current status: Phase 1 (foundation), data exchange and repository sync, the Phase 2 material databases, Phase 4 (parts, cut lists, identification labels, barcodes and QR codes, edge banding), and the cutting sketch (the first part of Phase 5).** Phase 3 has its calculation engines and storage for saved calculations (tested) but no pages yet, so nothing on screen uses them. The rest of Phase 5, Phase 6 (costing, versions, reports) and Phase 7 (backup, PWA) are not built. See [Implementation status](#implementation-status).
 
 ## Architecture
 
@@ -20,7 +20,7 @@ src/
   ui/         Generic list/form page for any entity (with bulk edit and project scope), production pages (project and cut-list picker), tabs
   utils/      DOM helper (text is never inserted as HTML), SHA-256, number parsing (Arabic digits), CSV, file download
   styles/     Design tokens (light and dark) and layout
-tests/        Vitest suites (26 files, 618 tests) and a fake GitHub API helper
+tests/        Vitest suites (31 files, 782 tests) and a fake GitHub API helper
 e2e/          Browser checks (Playwright, run by hand): see e2e/README.md
 docs/         DUSUR_PORTAL_PROMPT.md: Claude context for the Dusur portal
 .github/workflows/  test.yml (every push and PR), deploy.yml (main → GitHub Pages)
@@ -165,7 +165,7 @@ Open the repository in Codespaces. `.devcontainer/devcontainer.json` installs de
 
 ## Testing
 
-`npm test` runs all 26 suites (618 tests). The main ones:
+`npm test` runs all 31 suites (782 tests). The main ones:
 
 | Suite | Covers |
 |---|---|
@@ -175,6 +175,8 @@ Open the repository in Codespaces. `.devcontainer/devcontainer.json` installs de
 | `parts-service.test.js` | Code issue (never twice), numbering under a changed code, CSV import in a project scope, JSON/Excel rows, merging, the hand-off to the cutting sketch, atomic multi-store writes |
 | `parts-import.test.js` | Excel/JSON table reading: English and Arabic columns, Arabic digits, materials and bands by name or id, ambiguous and unknown names, row numbers, limits, real `.xlsx` files |
 | `cutlist-export.test.js`, `edge-banding-csv.test.js`, `label-print.test.js` | Cut-list and piece CSV/JSON files, edge-banding CSV, A4 layout and page counts, print style rules, standalone barcode and QR pictures, file names |
+| `units.test.js`, `timber-volume.test.js`, `log-volume.test.js`, `material-calc.test.js` | Unit conversion (exact factors, round trips, refused category changes); timber volume and weight worked by hand in metric, imperial and mixed units; log formulas checked against shapes with a known exact volume (cylinder, cone, paraboloid), Hoppus in the old imperial measure, bark, which formula needs which measurement; waste, weight and price with missing values left out rather than zero; every input error by field. Each formula was also broken on purpose to confirm the tests catch it |
+| `calculations.test.js` | Saved calculations: save, open, replace, list, delete; validation; a project with saved calculations cannot be deleted; export and import including an old export without them; the database upgrade from version 1 keeps all data |
 | `i18n-usage.test.js` | Every `t('key')` used in the source exists in English and Arabic, the computed key families are complete, and Arabic uses the same `{placeholders}` |
 | `db.test.js` | Store creation, CRUD, index queries, invalid input, migrations, upgrade with data kept, failing migration |
 | `db-batch.test.js` | Multi-store writes are all-or-nothing, replace touches only listed stores, consistent multi-store reads |
@@ -257,7 +259,7 @@ No environment variables are required. `VITE_BASE` is set by the deploy workflow
 | 1 | Repository structure, Vite, app shell, routing, IndexedDB, i18n (en/ar, RTL), settings, CI/CD, Codespaces | **Done** |
 | 1+ | JSON export and import, GitHub repository sync, Dusur client lookup | **Done**, client file layout unverified |
 | 2 | Plywood, industrial panels, layered materials, sheet inventory, materials entry | **Done** (with the limits above) |
-| 3 | Timber calculator, log formulas, unit conversion | Not started (the timber species database from Phase 2 is available) |
+| 3 | Timber calculator, log formulas, unit conversion | **Partly done.** Done and tested: unit conversion, volume and weight of rectangular, round and irregular (measured at stations) timber, the four log formulas (Smalian, Huber, Newton, Hoppus) with bark deduction, solid-timber and sheet-material weight and cost, and storage for saved calculations (database version 2, with the upgrade from version 1 tested). Not done: the pages. No screen uses these engines yet |
 | 4 | Cut lists, parts entry, identification, QR, barcodes, edge-banding | **Done** (with the limits above): parts with project codes and piece codes, bulk edit, Excel/JSON/CSV import, cut-list report, labels with QR and Code 128 (printed and scanned back), lookup by code, edge-banding quantities and cost |
 | 5 | MaxRects, Guillotine, layout editor, offcut reuse | **Partly done.** Done: MaxRects (two heuristics) and guillotine (two split rules), kerf, trim, rotation, sheet limit, Web Worker, SVG/CSV/JSON/print output, saved layouts, jobs sent from the parts pages, tests. Not done: layout editor (drag, undo/redo), offcut reuse, cut sequence, link to sheet stock |
 | 6 | Projects, costing (direct cost from materials), versioning, suppliers, reports | **Partly done.** Done: project records, materials catalog, suppliers. Not done: cost calculation, direct-cost records, versions, comparison, reports |
