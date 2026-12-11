@@ -1,0 +1,327 @@
+/* Reset, type, links, form controls and tables. Everything here uses the tokens; nothing is specific to one page. */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--line-strong) transparent;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+html.drawer-open {
+  overflow: hidden;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font);
+  /* Tajawal's Latin letters are small for their size (x-height about 0.45 em), so the base is 16px, not 15px. */
+  font-size: 1rem;
+  line-height: 1.55;
+  /* Tajawal has no italic and no 600: never let the browser fake a slant or a bolder weight, it breaks joined Arabic letters. */
+  font-synthesis: none;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Arabic needs more line height, and letter-spacing would break the joined letters. */
+html[lang="ar"] body {
+  line-height: 1.65;
+}
+
+html[lang="ar"] * {
+  letter-spacing: 0 !important;
+}
+
+::selection {
+  background: var(--amber);
+  color: var(--on-amber);
+}
+
+h1,
+h2,
+h3 {
+  font-weight: 700;
+  line-height: 1.25;
+  margin: 0 0 0.5em;
+}
+
+h1 {
+  font-size: clamp(1.5rem, 1.2rem + 1.1vw, 2rem);
+}
+
+h2 {
+  font-size: 1.125rem;
+}
+
+h3 {
+  font-size: 1rem;
+}
+
+p {
+  margin: 0 0 0.75em;
+}
+
+a {
+  color: var(--accent-text);
+  text-underline-offset: 0.2em;
+}
+
+hr {
+  border: 0;
+  border-top: 1px solid var(--line);
+  margin: 4px 0;
+}
+
+.muted {
+  color: var(--muted);
+}
+
+.center {
+  text-align: center;
+}
+
+.flush {
+  margin: 0;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+/* Text for screen readers only. */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* Arrows and chevrons point the other way in a right-to-left page. */
+[dir="rtl"] .flip-rtl {
+  transform: scaleX(-1);
+}
+
+.icon {
+  flex: none;
+}
+
+:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+/* --- Controls ------------------------------------------------------------------------------------------------------ */
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  min-height: 38px;
+  padding: 6px 14px;
+  border-radius: var(--radius);
+  border: 1px solid var(--line-strong);
+  background: var(--panel-2);
+  color: var(--text);
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color var(--fast) ease, border-color var(--fast) ease, transform var(--fast) ease;
+}
+
+button:hover:not(:disabled) {
+  border-color: var(--accent-text);
+}
+
+button:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+button.primary {
+  background: var(--amber);
+  border-color: var(--amber);
+  color: var(--on-amber);
+  font-weight: 700;
+  justify-self: start;
+}
+
+button.primary:hover:not(:disabled) {
+  background: var(--amber-hover);
+  border-color: var(--amber-hover);
+}
+
+input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="range"]),
+select,
+textarea {
+  min-width: 0;
+  min-height: 38px;
+  padding: 6px 10px;
+  border-radius: var(--radius);
+  border: 1px solid var(--line-strong);
+  background: var(--field);
+  color: var(--text);
+}
+
+input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="range"]),
+textarea {
+  width: 100%;
+}
+
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline-offset: 0;
+  border-color: var(--focus);
+}
+
+::placeholder {
+  color: var(--muted);
+  opacity: 1;
+}
+
+input[type="checkbox"],
+input[type="radio"] {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--amber);
+}
+
+input[type="file"] {
+  max-width: 100%;
+}
+
+fieldset {
+  margin: 0;
+  min-width: 0;
+}
+
+.field {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+
+.field > span:first-child,
+.field > label {
+  font-size: 0.9375rem;
+  font-weight: 500;
+}
+
+.field select {
+  width: 100%;
+  min-width: 0;
+}
+
+.field.invalid input,
+.field.invalid select,
+.field.invalid textarea {
+  border-color: var(--danger);
+}
+
+.field-error {
+  margin: 0;
+  color: var(--danger);
+  font-size: 0.9375rem;
+}
+
+.field.inline {
+  align-content: end;
+}
+
+.field.grow {
+  flex: 1 1 14rem;
+}
+
+.checkbox {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+
+/* --- Tables -------------------------------------------------------------------------------------------------------- */
+
+.table-wrap {
+  overflow-x: auto;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+th,
+td {
+  text-align: start;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--line);
+}
+
+th {
+  font-size: 0.875rem;
+  font-weight: 700;
+  color: var(--muted);
+  background: var(--panel-2);
+  border-bottom-color: var(--line-strong);
+}
+
+tbody tr:hover td {
+  background: var(--row-hover);
+}
+
+/* Tajawal's figures are proportional (a 1 is narrower than a 0), so numbers are right-aligned and the columns of a table
+   use the same number of decimals; the decimal points then line up to within a fraction of a character. */
+.num {
+  text-align: end;
+}
+
+/* Part and product codes (KIT-011) are read as one piece, so a narrow table scrolls sideways instead of splitting them. */
+th.code,
+td.code {
+  white-space: nowrap;
+}
+
+/* Touch screens: bigger targets, and text fields large enough that the phone does not zoom in when one is tapped. */
+@media (pointer: coarse) {
+  button,
+  input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="range"]),
+  select,
+  textarea {
+    min-height: 44px;
+  }
+
+  input,
+  select,
+  textarea {
+    font-size: 1rem;
+  }
+
+  input[type="checkbox"],
+  input[type="radio"] {
+    width: 22px;
+    height: 22px;
+  }
+}

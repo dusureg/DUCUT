@@ -1,0 +1,131 @@
+/*
+ * Design tokens.
+ *
+ * The colours that change with the theme are written three times: light (the default), dark when the system asks for it,
+ * and dark when the person chose it in the app (data-theme="dark"). tests/styles.test.js checks that the two dark blocks
+ * are identical and that every text colour keeps a readable contrast against the surfaces it is used on.
+ *
+ * The side menu, the readout plates and the hazard stripes keep the same colours in both themes on purpose: they are the
+ * machine housing and the displays, which stay dark in a bright workshop too.
+ */
+:root {
+  color-scheme: light;
+  --bg: #e3e8ec;
+  --panel: #f5f7f9;
+  --panel-2: #dce3e9;
+  --field: #ffffff;
+  --line: #bcc7d0;
+  --line-strong: #74848f;
+  --text: #141b21;
+  --muted: #4a5865;
+  --accent-text: #00647d;
+  --focus: #00647d;
+  --danger: #b02a1f;
+  --danger-bg: #fbe4e1;
+  --warn-text: #6b4700;
+  --warn-bg: #fff1cc;
+  --ok-text: #17623a;
+  --ok-bg: #ddf2e6;
+  --tick: #a7b4bf;
+  --tick-strong: #7b8996;
+  --row-hover: #e9eef2;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --bg: #121820;
+    --panel: #19212a;
+    --panel-2: #222c37;
+    --field: #0e141a;
+    --line: #2d3844;
+    --line-strong: #5f7184;
+    --text: #e8eef3;
+    --muted: #9cabb8;
+    --accent-text: #53d9ee;
+    --focus: #53d9ee;
+    --danger: #ff8070;
+    --danger-bg: #301c1c;
+    --warn-text: #f6d77c;
+    --warn-bg: #2f2813;
+    --ok-text: #86e3b4;
+    --ok-bg: #15291f;
+    --tick: #3a4756;
+    --tick-strong: #5d7085;
+    --row-hover: #1f2933;
+  }
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #121820;
+  --panel: #19212a;
+  --panel-2: #222c37;
+  --field: #0e141a;
+  --line: #2d3844;
+  --line-strong: #5f7184;
+  --text: #e8eef3;
+  --muted: #9cabb8;
+  --accent-text: #53d9ee;
+  --focus: #53d9ee;
+  --danger: #ff8070;
+  --danger-bg: #301c1c;
+  --warn-text: #f6d77c;
+  --warn-bg: #2f2813;
+  --ok-text: #86e3b4;
+  --ok-bg: #15291f;
+  --tick: #3a4756;
+  --tick-strong: #5d7085;
+  --row-hover: #1f2933;
+}
+
+/* The same in both themes. */
+:root {
+  --amber: #ffb02e;
+  --amber-hover: #ffc257;
+  --on-amber: #1b1200;
+
+  --plate: #080c10;
+  --plate-line: #26313b;
+  --readout: #ffb02e;
+  --readout-unit: #d9a24a;
+  --plate-label: #8fd9ea;
+
+  --rail-bg: #0c1116;
+  --rail-text: #c9d3dc;
+  --rail-muted: #8896a3;
+  --rail-hover: rgba(255, 255, 255, 0.06);
+  --rail-active: rgba(255, 176, 46, 0.13);
+  --rail-line: #1d2630;
+  --rail-focus: #53d9ee;
+
+  --hazard-warn-a: #ffb02e;
+  --hazard-warn-b: #1b1200;
+  --hazard-error-a: #ff5c4a;
+  --hazard-error-b: #1d0a08;
+
+  --scrim: rgba(5, 8, 11, 0.62);
+
+  --font: 'Tajawal', system-ui, sans-serif;
+
+  --radius: 4px;
+  --radius-lg: 6px;
+  --gap: 16px;
+  --chamfer: 14px;
+
+  --rail-width: 76px;
+  --sidebar-width: 288px;
+  --topbar-height: 56px;
+  --content-max: 1360px;
+
+  --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --fast: 140ms;
+  --medium: 220ms;
+}
+
+/* With the menu docked beside the page the top bar is a little taller, which also fits the logo block of the menu. */
+@media (min-width: 1024px) {
+  :root {
+    --topbar-height: 64px;
+  }
+}

@@ -2,13 +2,13 @@
 
 A browser-based engineering toolkit for furniture factories and joinery workshops: timber calculations, panel and plywood databases, cutting optimisation, production labelling, edge-banding, costing and project records.
 
-**Current status: Phase 1 (foundation), data exchange and repository sync, the Phase 2 material databases, Phase 4 (parts, cut lists, identification labels, barcodes and QR codes, edge banding), and the cutting sketch (the first part of Phase 5).** Phase 3 has its calculation engines and storage for saved calculations (tested) but no pages yet, so nothing on screen uses them. The rest of Phase 5, Phase 6 (costing, versions, reports) and Phase 7 (backup, PWA) are not built. See [Implementation status](#implementation-status).
+**Current status: Phase 1 (foundation), data exchange and repository sync, the Phase 2 material databases, Phase 4 (parts, cut lists, identification labels, barcodes and QR codes, edge banding), and the cutting sketch (the first part of Phase 5).** The interface has been redesigned (industrial control-panel look, light and dark, side menu that collapses, tabs that can be shifted, phone, tablet and desktop layouts) and uses the Tajawal font; see [Interface](#interface). Phase 3 has its calculation engines and storage for saved calculations (tested) but no pages yet, so nothing on screen uses them. The rest of Phase 5, Phase 6 (costing, versions, reports) and Phase 7 (backup, PWA) are not built. See [Implementation status](#implementation-status).
 
 ## Architecture
 
 ```
 src/
-  app/        Start-up, shell (sidebar + workspace), route table, appearance, refresh
+  app/        Start-up, shell (side menu + top bar + workspace), menu model, remembered menu state, route table, appearance (theme, language), refresh
   config/     Module registry, user preferences (localStorage), repository and Dusur link settings
   core/       Hash router; entity definitions and record validation (one definition drives forms, tables, checks and CSV)
   database/   IndexedDB: schema + versioned migrations, Database wrapper (single and multi-store transactions)
@@ -17,12 +17,13 @@ src/
   engines/    Pure calculation code with no browser dependency: packing (cutting layouts), SVG drawing, layered materials, input parsing, parts (sizes, checks, duplicates, cutting jobs), edge banding, piece codes, Code 128 and QR drawing, labels, label paper layout, cut-list files, part import (Excel/JSON/table)
   modules/    settings/, cutting-optimization/ (the cutting sketch), parts-management/, cut-list/, identification/ (labels and printing), code-tools/ (barcode and QR pages), edge-banding/, dashboard/, planned/
   services/   data-exchange (JSON export/import), records (save, delete protection, CSV, bulk update), parts (part codes, import, merge), handoff, github-api (REST client), repo-sync, dusur-clients
-  ui/         Generic list/form page for any entity (with bulk edit and project scope), production pages (project and cut-list picker), tabs
+  ui/         Generic list/form page for any entity (with bulk edit and project scope), production pages (project and cut-list picker), tabs (with the rules for keys and swipes kept apart in tab-logic.js), icons, readout plates and status chips
   utils/      DOM helper (text is never inserted as HTML), SHA-256, number parsing (Arabic digits), CSV, file download
-  styles/     Design tokens (light and dark) and layout
-tests/        Vitest suites (31 files, 782 tests) and a fake GitHub API helper
+  styles/     fonts.css (Tajawal), tokens.css (colours for light, dark and paper, sizes), base, shell (menu, top bar), components, pages, print
+build/        Vite plugin that publishes THIRD_PARTY_NOTICES.md with the built app
+tests/        Vitest suites (37 files, 983 tests) and helpers (a fake GitHub API, a small CSS reader)
 e2e/          Browser checks (Playwright, run by hand): see e2e/README.md
-docs/         DUSUR_PORTAL_PROMPT.md: Claude context for the Dusur portal
+docs/         DESIGN.md (interface design and its rules), DUSUR_PORTAL_PROMPT.md (Claude context for the Dusur portal)
 .github/workflows/  test.yml (every push and PR), deploy.yml (main → GitHub Pages)
 .devcontainer/      GitHub Codespaces configuration
 ```
@@ -147,6 +148,15 @@ The label drawing warns when the narrowest bar of a barcode is under 0.2 mm, the
 
 **How it was verified.** The label SVG was printed to PDF by Chromium (page count and page size checked: 21 labels gave 21 pages of 100 × 60 mm, an A4 sheet layout gave 6 A4 pages), rasterised at 200 to 300 dpi and decoded with an independent decoder (zxing-cpp). Every QR code and barcode tested decoded to the exact piece code, in English and Arabic pages. A check also confirms that no text of any label template lies outside its label, and that Arabic text is right-to-left. This was done with the scripts in `e2e/`; it needs a real printer test for the paper side.
 
+## Interface
+
+The design is described, with its rules and the things that were **not** checked, in [`docs/DESIGN.md`](docs/DESIGN.md). In short:
+
+- **Look.** A machine control-panel style: an always-dark side menu with an amber marker, figures on recessed "readout plates", tab bars drawn as a measuring scale. Light and dark themes (follow the system, or choose in Settings or with the button in the top bar); both are checked for contrast by a test.
+- **Side menu.** On screens 1024px and wider it is docked and a button collapses it to an icon rail; the choice is remembered on the device. On phones and tablets it is a drawer.
+- **Tabs.** Pages with several tabs (costing, cut lists, timber) can be moved between by clicking, with the previous and next buttons, with the arrow keys, Home and End, or by swiping sideways on a touch screen. Everything is mirrored in Arabic.
+- **Font.** Tajawal (Google Fonts, SIL Open Font License) for both Arabic and English, bundled with the app, so it also works without a network. Its licence notice is in [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md) and is published next to the built app as `THIRD_PARTY_NOTICES.txt`.
+
 ## Development
 
 Requirements: Node.js 20 or newer and npm.
@@ -165,7 +175,7 @@ Open the repository in Codespaces. `.devcontainer/devcontainer.json` installs de
 
 ## Testing
 
-`npm test` runs all 31 suites (782 tests). The main ones:
+`npm test` runs all 37 suites (983 tests). The main ones:
 
 | Suite | Covers |
 |---|---|
@@ -177,6 +187,9 @@ Open the repository in Codespaces. `.devcontainer/devcontainer.json` installs de
 | `cutlist-export.test.js`, `edge-banding-csv.test.js`, `label-print.test.js` | Cut-list and piece CSV/JSON files, edge-banding CSV, A4 layout and page counts, print style rules, standalone barcode and QR pictures, file names |
 | `units.test.js`, `timber-volume.test.js`, `log-volume.test.js`, `material-calc.test.js` | Unit conversion (exact factors, round trips, refused category changes); timber volume and weight worked by hand in metric, imperial and mixed units; log formulas checked against shapes with a known exact volume (cylinder, cone, paraboloid), Hoppus in the old imperial measure, bark, which formula needs which measurement; waste, weight and price with missing values left out rather than zero; every input error by field. Each formula was also broken on purpose to confirm the tests catch it |
 | `calculations.test.js` | Saved calculations: save, open, replace, list, delete; validation; a project with saved calculations cannot be deleted; export and import including an old export without them; the database upgrade from version 1 keeps all data |
+| `styles.test.js` | The design rules, read from the stylesheets: the two dark blocks are identical and light and dark define the same colours; WCAG contrast of 37 colour pairs in each theme and of the colours used on paper; printing redefines every themed colour; Tajawal files exist and only existing weights are used; no left/right hard-wiring (the page mirrors in Arabic); every `var(--x)` is declared and every token is used; touch targets, reduced motion. Ten deliberate breaks were made to confirm each kind of mistake is caught |
+| `tab-logic.test.js`, `ui-state.test.js`, `appearance.test.js`, `icons.test.js` | Which tab a key or swipe leads to (mirrored in Arabic, wrapping, thresholds); the remembered menu state (corrupt or unavailable storage); theme and language choice, the theme-color tag; every icon used exists and is built without HTML strings |
+| `notices.test.js` | `THIRD_PARTY_NOTICES.md` lists every shipped package with the installed version and licence, carries the licence texts as the packages ship them, and is published with the build |
 | `i18n-usage.test.js` | Every `t('key')` used in the source exists in English and Arabic, the computed key families are complete, and Arabic uses the same `{placeholders}` |
 | `db.test.js` | Store creation, CRUD, index queries, invalid input, migrations, upgrade with data kept, failing migration |
 | `db-batch.test.js` | Multi-store writes are all-or-nothing, replace touches only listed stores, consistent multi-store reads |
@@ -198,7 +211,7 @@ Open the repository in Codespaces. `.devcontainer/devcontainer.json` installs de
 
 IndexedDB comes from `fake-indexeddb` and GitHub from `tests/helpers/fake-github.js`. The fake returns the same status codes the real API uses (404, 409, 422). Browser behaviour was also checked with Playwright against the production build, with the GitHub API mocked at network level: connection test, token storage, client lookup, export download, and the Arabic layout. The database pages were checked the same way (39 checks: add, validation errors, duplicate names, delete protection, CSV export and a bad and a good import, reference-data load, search and sort, the layer editor, sheet stock, Arabic layout, phone width, and a guard against stray "null" text). The cutting sketch was checked the same way (26 checks): Web Worker used, every SVG parses as XML, SVG/CSV/JSON downloads, save and reopen, Arabic and dark themes, a print-to-PDF run with one sheet per page, and no horizontal scroll at phone width.
 
-The Phase 4 pages were checked the same way (see `e2e/`, 150 checks): adding and numbering parts, a deleted code not reissued, duplicate merge, CSV / Excel / JSON import with good and bad files, the hand-off to the cutting sketch, the cut-list report and its downloads, labels in every size, print to PDF and scanning the printed codes back, piece lookup, barcode and QR pages, edge-banding figures, Arabic right-to-left pages with Arabic labels, phone width, and a guard against stray "null" text. These browser scripts are run by hand and are not part of CI.
+The Phase 4 pages were checked the same way (see `e2e/`, 150 checks): adding and numbering parts, a deleted code not reissued, duplicate merge, CSV / Excel / JSON import with good and bad files, the hand-off to the cutting sketch, the cut-list report and its downloads, labels in every size, print to PDF and scanning the printed codes back, piece lookup, barcode and QR pages, edge-banding figures, Arabic right-to-left pages with Arabic labels, phone width, and a guard against stray "null" text. The new interface was checked the same way (`e2e/shell-and-tabs.cjs`, 120 checks): the menu docked, collapsed to icons and as a drawer on phones and tablets (focus, scroll lock, closing, mirrored in Arabic), the language and theme buttons, tabs shifted by click, buttons, keys and touch swipes in both languages (with swipes ignored in text fields and in tables that scroll sideways), no sideways page scroll, and the print layout from the dark theme. These browser scripts are run by hand and are not part of CI.
 
 The test and deploy workflows run `npm test` before building. Deployment stops if any test fails.
 
@@ -218,7 +231,7 @@ No environment variables are required. `VITE_BASE` is set by the deploy workflow
 
 | Data | Where | Notes |
 |---|---|---|
-| Records (projects, materials, parts, cutting layouts, …) | IndexedDB `timber-industrial` | Schema version 1, 15 stores |
+| Records (projects, materials, parts, cutting layouts, …) | IndexedDB `timber-industrial` | Schema version 2, 16 stores (version 2 added `calculations`) |
 | Preferences | localStorage | Validated on load and save |
 | Repository settings, sync state, linked client IDs | localStorage | No tokens, no client keys |
 | GitHub token | Memory, or sessionStorage if opted in | Cleared when the tab closes |
@@ -249,7 +262,8 @@ No environment variables are required. `VITE_BASE` is set by the deploy workflow
 - The repository sync writes one file through the GitHub Contents API. GitHub limits apply to the size of a file. The app reports GitHub's error if a snapshot is too large. Large data sets will need a different approach.
 - The app does not yet check the portal repository's own data, and it does not write to the portal's client files.
 - The PWA manifest and offline service worker are not added yet. The app's data already lives in the browser, but the app shell is not cached for offline use.
-- Fonts load from Google Fonts. Without network access the system fonts are used.
+- **Interface.** Tajawal's figures are proportional (it has no tabular figures), so numbers in a column line up at the end of the cell and by decimals, not digit by digit. Safari and iOS browsers ignore the font metric overrides, so text sits about 2 to 3px higher than centred in buttons there. The interface was checked in Chromium only (desktop, phone and tablet sizes, English and Arabic, light and dark); Safari, iOS and Firefox, a real phone's touch screen and a screen reader were not used. There is no automated visual comparison, only screenshots looked at by eye.
+- The exported cutting sketch (an SVG file) names Tajawal first and Arial second; on a computer without Tajawal installed, the file shows its text in Arial or the system's Arabic font.
 - The dev-only tooling (Vite 5, Vitest 2) has npm audit advisories. The production build has no known vulnerabilities (`npm audit --omit=dev`).
 
 ## Implementation status
@@ -259,6 +273,7 @@ No environment variables are required. `VITE_BASE` is set by the deploy workflow
 | 1 | Repository structure, Vite, app shell, routing, IndexedDB, i18n (en/ar, RTL), settings, CI/CD, Codespaces | **Done** |
 | 1+ | JSON export and import, GitHub repository sync, Dusur client lookup | **Done**, client file layout unverified |
 | 2 | Plywood, industrial panels, layered materials, sheet inventory, materials entry | **Done** (with the limits above) |
+| UI | Redesign: control-panel look, light/dark/paper themes, collapsible side menu, drawer on phones, shiftable tabs, Tajawal font, Arabic mirroring | **Done** (checks and limits in `docs/DESIGN.md`) |
 | 3 | Timber calculator, log formulas, unit conversion | **Partly done.** Done and tested: unit conversion, volume and weight of rectangular, round and irregular (measured at stations) timber, the four log formulas (Smalian, Huber, Newton, Hoppus) with bark deduction, solid-timber and sheet-material weight and cost, and storage for saved calculations (database version 2, with the upgrade from version 1 tested). Not done: the pages. No screen uses these engines yet |
 | 4 | Cut lists, parts entry, identification, QR, barcodes, edge-banding | **Done** (with the limits above): parts with project codes and piece codes, bulk edit, Excel/JSON/CSV import, cut-list report, labels with QR and Code 128 (printed and scanned back), lookup by code, edge-banding quantities and cost |
 | 5 | MaxRects, Guillotine, layout editor, offcut reuse | **Partly done.** Done: MaxRects (two heuristics) and guillotine (two split rules), kerf, trim, rotation, sheet limit, Web Worker, SVG/CSV/JSON/print output, saved layouts, jobs sent from the parts pages, tests. Not done: layout editor (drag, undo/redo), offcut reuse, cut sequence, link to sheet stock |

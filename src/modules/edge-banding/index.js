@@ -109,7 +109,7 @@ export function render(outlet, ctx) {
               p.unitPrice === null ? '—' : `${fmt(p.unitPrice, 2)} ${p.currency ?? ''}`.trim(),
               p.cost === null ? '—' : `${fmt(p.cost, 2)} ${p.currency ?? ''}`.trim(),
             ]),
-            { numeric: [4, 5, 6, 7, 8, 9] },
+            { numeric: [4, 5, 6, 7, 8, 9], codes: [1] },
           ),
         ),
         h(
@@ -129,7 +129,7 @@ export function render(outlet, ctx) {
             analysis.perPart
               .filter((row) => row.netM > 0)
               .map((row) => [row.partId, row.name, fmt(row.quantity, 0), ...EDGE_SIDES.map((side) => bandLabel(row.edges[side.key])), m(row.netM)]),
-            { numeric: [2, 7] },
+            { numeric: [2, 7], codes: [0] },
           ),
         ),
       ];

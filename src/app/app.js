@@ -2,6 +2,7 @@ import { createRouter, normalizePath } from '../core/router.js';
 import { openDatabase } from '../database/db.js';
 import { loadPreferences, savePreferences, validatePreferences } from '../config/preferences.js';
 import { applyPreferences } from './appearance.js';
+import { loadUiState, saveUiState } from './ui-state.js';
 import { renderShell } from './shell.js';
 import { ROUTES } from './routes.js';
 import { h } from '../utils/dom.js';
@@ -43,6 +44,7 @@ export async function startApp(root, { storage = globalThis.localStorage, databa
   const state = {
     preferences: loaded.preferences,
     warnings: loaded.warnings,
+    ui: loadUiState(storage).state,
     notice: null,
     db: null,
     dbError: null,
@@ -74,8 +76,13 @@ export async function startApp(root, { storage = globalThis.localStorage, databa
       state.notice = notice;
       return mount();
     },
-    /** Validates, applies and persists a preferences change, then re-renders the shell. */
-    updatePreferences(patch) {
+    /**
+     * Validates, applies and persists a preferences change.
+     * By default the page is re-rendered and a "settings saved" notice is shown (the Settings page). The quick buttons in
+     * the top bar pass `notify: false`, and `remount: false` when nothing on the page depends on the change, so that what
+     * the person has typed is not thrown away. A failure to save is always reported.
+     */
+    updatePreferences(patch, { notify = true, remount = true } = {}) {
       const check = validatePreferences({ ...state.preferences, ...patch });
       if (!check.valid) {
         state.notice = { kind: 'error', key: 'settings.invalid' };
@@ -86,10 +93,12 @@ export async function startApp(root, { storage = globalThis.localStorage, databa
       state.warnings = [];
       applyPreferences(check.value);
       const saved = savePreferences(check.value, storage);
-      state.notice = saved.ok
-        ? { kind: 'success', key: 'settings.saved' }
-        : { kind: 'warning', key: 'settings.storageUnavailable' };
-      void mount();
+      if (!saved.ok) {
+        state.notice = { kind: 'warning', key: 'settings.storageUnavailable' };
+      } else if (notify) {
+        state.notice = { kind: 'success', key: 'settings.saved' };
+      }
+      if (remount || state.notice) void mount();
       return saved;
     },
   };
@@ -103,10 +112,32 @@ export async function startApp(root, { storage = globalThis.localStorage, databa
 
   const currentPath = () => normalizePath(win?.location?.hash ?? '');
 
+  /** The theme can change without redrawing the page, unless the page is the one that shows the theme. */
+  const themeNeedsRedraw = () => currentPath() === '/settings';
+
   function mount() {
     const path = currentPath();
-    state.outlet = renderShell(root, { path, notice: state.notice });
+    // The shell is rebuilt on every navigation. A control that had the focus is found again by its key, so the keyboard
+    // user keeps their place; if it is not usable (a link inside a closed drawer), the page content takes the focus.
+    const focusKey = win?.document?.activeElement?.dataset?.focusKey ?? null;
+    state.outlet = renderShell(root, {
+      path,
+      notice: state.notice,
+      sidebar: state.ui.sidebar,
+      onSidebarChange(sidebar) {
+        // Where the menu is collapsed is a convenience: if it cannot be stored, it simply starts open next time.
+        state.ui = { ...state.ui, sidebar };
+        saveUiState(state.ui, storage);
+      },
+      onToggleLanguage: (locale) => context.updatePreferences({ locale }, { notify: false }),
+      onToggleTheme: (theme) => context.updatePreferences({ theme }, { notify: false, remount: themeNeedsRedraw() }),
+    });
     state.notice = null;
+    if (focusKey) {
+      const target = [...root.querySelectorAll('[data-focus-key]')].find((element) => element.dataset.focusKey === focusKey);
+      target?.focus({ preventScroll: true });
+      if (win.document.activeElement !== target) state.outlet.focus({ preventScroll: true });
+    }
     return router.render(path);
   }
 

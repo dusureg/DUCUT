@@ -104,6 +104,17 @@ export function renderEntityPage(
     return String(value);
   }
 
+  /** The id column holds codes (never split over two lines); numbers are aligned to the end of the cell. */
+  function cellClass(record, key) {
+    if (key === 'id') return 'code';
+    return typeof rawValue(record, key) === 'number' ? 'num' : undefined;
+  }
+
+  const isNumericColumn = (key) => {
+    const field = entity.fields.find((candidate) => candidate.key === key);
+    return field?.type === 'number' || field?.type === 'integer';
+  };
+
   const columnLabel = (key) => {
     if (key === 'id') return t('f.code');
     const computed = entity.computed.find((column) => column.key === key);
@@ -510,7 +521,7 @@ export function renderEntityPage(
       const active = state.sort.key === key;
       return h(
         'th',
-        { 'aria-sort': active ? (state.sort.dir === 'asc' ? 'ascending' : 'descending') : 'none' },
+        { class: key === 'id' ? 'code' : isNumericColumn(key) ? 'num' : undefined, 'aria-sort': active ? (state.sort.dir === 'asc' ? 'ascending' : 'descending') : 'none' },
         h(
           'button',
           {
@@ -540,7 +551,7 @@ export function renderEntityPage(
         'tr',
         {},
         bulkable ? h('td', { class: 'tick' }, tick) : null,
-        entity.columns.map((key) => h('td', {}, cellText(record, key))),
+        entity.columns.map((key) => h('td', { class: cellClass(record, key) }, cellText(record, key))),
         h(
           'td',
           { class: 'actions' },

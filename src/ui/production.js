@@ -95,8 +95,13 @@ export function projectPicker(data, { withCutList = true, onChange }) {
   return h('section', { class: 'card picker no-print' }, fields);
 }
 
-/** A plain table: headers is a list of strings, rows a list of arrays of cells (text or elements). `numeric` marks right-aligned columns. */
-export function dataTable(headers, rows, { numeric = [], caption = null } = {}) {
+/**
+ * A plain table: headers is a list of strings, rows a list of arrays of cells (text or elements).
+ * `numeric` marks the columns whose numbers are aligned to the end; `codes` marks columns of part or product codes,
+ * which are never split over two lines.
+ */
+export function dataTable(headers, rows, { numeric = [], codes = [], caption = null } = {}) {
+  const columnClass = (i) => (numeric.includes(i) ? 'num' : codes.includes(i) ? 'code' : undefined);
   return h(
     'div',
     { class: 'table-wrap' },
@@ -104,8 +109,8 @@ export function dataTable(headers, rows, { numeric = [], caption = null } = {}) 
       'table',
       {},
       caption ? h('caption', { class: 'muted' }, caption) : null,
-      h('thead', {}, h('tr', {}, headers.map((header, i) => h('th', { class: numeric.includes(i) ? 'num' : undefined }, header)))),
-      h('tbody', {}, rows.map((row) => h('tr', {}, row.map((cell, i) => h('td', { class: numeric.includes(i) ? 'num' : undefined }, cell))))),
+      h('thead', {}, h('tr', {}, headers.map((header, i) => h('th', { class: columnClass(i) }, header)))),
+      h('tbody', {}, rows.map((row) => h('tr', {}, row.map((cell, i) => h('td', { class: columnClass(i) }, cell))))),
     ),
   );
 }

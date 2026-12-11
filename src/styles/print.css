@@ -1,0 +1,116 @@
+/*
+ * Printing. Paper is white whatever theme is on screen, so the light colours are forced back in; the menu, the top bar and the
+ * controls are left out; the readout plates lose their dark background (a printer would not fill it) and print as plain figures.
+ */
+@media print {
+  @page {
+    size: A4 landscape;
+    margin: 10mm;
+  }
+
+  :root:root:root {
+    color-scheme: light;
+    --bg: #ffffff;
+    --panel: #ffffff;
+    --panel-2: #ffffff;
+    --field: #ffffff;
+    --line: #999999;
+    --line-strong: #666666;
+    --text: #000000;
+    --muted: #333333;
+    --accent-text: #000000;
+    --focus: #000000;
+    --danger: #b02a1f;
+    --danger-bg: #ffffff;
+    --warn-text: #6b4700;
+    --warn-bg: #ffffff;
+    --ok-text: #17623a;
+    --ok-bg: #ffffff;
+    --tick: #999999;
+    --tick-strong: #666666;
+    --row-hover: #ffffff;
+  }
+
+  body {
+    background: #fff;
+    color: #000;
+  }
+
+  .sidebar,
+  .topbar,
+  .scrim,
+  .skip-link,
+  .no-print,
+  .tabbar,
+  .notice,
+  .notice-slot {
+    display: none !important;
+  }
+
+  .app-shell {
+    display: block;
+  }
+
+  .content {
+    max-width: none;
+    padding: 0;
+  }
+
+  .card {
+    border: 0;
+    box-shadow: none;
+    background: transparent;
+    padding: 0;
+  }
+
+  th {
+    background: transparent;
+    color: #000;
+  }
+
+  .readout {
+    background: transparent;
+    color: #000;
+    clip-path: none;
+    padding: 4px 0;
+  }
+
+  .readout::before {
+    display: none;
+  }
+
+  .readout-label,
+  .readout-value,
+  .readout-unit {
+    color: #000;
+    text-shadow: none;
+  }
+
+  .sheet-figure {
+    break-inside: avoid;
+    page-break-after: always;
+  }
+
+  .sheet-figure:last-of-type {
+    page-break-after: auto;
+  }
+
+  .sheet-figure svg {
+    max-height: none;
+    border: 0;
+  }
+
+  /* The labels are printed from a separate element that exists only while printing. */
+  body.printing-labels #app {
+    display: none !important;
+  }
+
+  body.printing-labels #label-print {
+    display: block;
+  }
+
+  body.printing-labels {
+    margin: 0;
+    background: #fff;
+  }
+}

@@ -17,7 +17,7 @@ trap 'kill $SERVER 2>/dev/null || true' EXIT
 for _ in $(seq 1 30); do curl -sf "$BASE_URL" >/dev/null && break; sleep 0.5; done
 node e2e/make-fixtures.mjs
 status=0
-for script in cutting-sketch parts-and-imports labels-codes-edge-banding arabic-and-mobile; do
+for script in shell-and-tabs cutting-sketch parts-and-imports labels-codes-edge-banding arabic-and-mobile; do
   echo "== $script"
   node "e2e/${script}.cjs" || status=1
 done

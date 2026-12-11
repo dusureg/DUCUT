@@ -29,11 +29,11 @@ const BASE = process.env.BASE_URL || 'http://127.0.0.1:4173/';
   await page.waitForSelector('.warning[role=alert]');
   check('project without code shows the warning', /no code yet/i.test(await page.textContent('.warning[role=alert]')));
   await page.getByRole('button', { name: 'Add', exact: true }).click();
-  await page.getByLabel('Name', { exact: false }).first().fill('X');
-  await page.getByLabel('Length (mm)').fill('100');
-  await page.getByLabel('Width (mm)').first().fill('100');
-  await page.getByLabel('Thickness (mm)').first().fill('18');
-  await page.getByLabel('Material', { exact: false }).first().selectOption({ label: 'Birch ply 18 (Plywood)' });
+  await page.locator('#outlet').getByLabel('Name', { exact: false }).first().fill('X');
+  await page.locator('#outlet').getByLabel('Length (mm)').fill('100');
+  await page.locator('#outlet').getByLabel('Width (mm)').first().fill('100');
+  await page.locator('#outlet').getByLabel('Thickness (mm)').first().fill('18');
+  await page.locator('#outlet').getByLabel('Material', { exact: false }).first().selectOption({ label: 'Birch ply 18 (Plywood)' });
   await page.getByRole('button', { name: 'Save' }).click();
   await page.waitForTimeout(300);
   const formText = (await page.locator('.entity-form').textContent()).replace(/\s+/g, ' ');
@@ -45,13 +45,13 @@ const BASE = process.env.BASE_URL || 'http://127.0.0.1:4173/';
   check('no warning for a project with a code', (await page.locator('.warning[role=alert]').count()) === 0);
   const addPart = async (name, l, w, t, q, grain) => {
     await page.getByRole('button', { name: 'Add', exact: true }).click();
-    await page.getByLabel('Name', { exact: false }).first().fill(name);
-    await page.getByLabel('Length (mm)').fill(String(l));
-    await page.getByLabel('Width (mm)').first().fill(String(w));
-    await page.getByLabel('Thickness (mm)').first().fill(String(t));
-    await page.getByLabel('Quantity').fill(String(q));
-    await page.getByLabel('Material', { exact: false }).first().selectOption({ label: 'Birch ply 18 (Plywood)' });
-    if (grain) await page.getByLabel('Grain direction').selectOption(grain);
+    await page.locator('#outlet').getByLabel('Name', { exact: false }).first().fill(name);
+    await page.locator('#outlet').getByLabel('Length (mm)').fill(String(l));
+    await page.locator('#outlet').getByLabel('Width (mm)').first().fill(String(w));
+    await page.locator('#outlet').getByLabel('Thickness (mm)').first().fill(String(t));
+    await page.locator('#outlet').getByLabel('Quantity').fill(String(q));
+    await page.locator('#outlet').getByLabel('Material', { exact: false }).first().selectOption({ label: 'Birch ply 18 (Plywood)' });
+    if (grain) await page.locator('#outlet').getByLabel('Grain direction').selectOption(grain);
     await page.getByRole('button', { name: 'Save' }).click();
     await page.waitForTimeout(400);
   };
@@ -108,7 +108,7 @@ const BASE = process.env.BASE_URL || 'http://127.0.0.1:4173/';
   check('no data-check problems for consistent data', checksPanel === 0, String(checksPanel));
 
   // bulk edit
-  await page.getByLabel('Select all', { exact: false }).first().check();
+  await page.locator('#outlet').getByLabel('Select all', { exact: false }).first().check();
   const bulkVisible = await page.locator('.bulk-panel').count();
   check('bulk panel appears when rows are selected', bulkVisible === 1);
 

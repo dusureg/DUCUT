@@ -1,7 +1,10 @@
 import { describe, it, expect } from 'vitest';
-import { MODULES, getModule, MODULE_STATUSES } from '../src/config/modules.js';
+import { MODULES, GROUPS, getModule, MODULE_STATUSES } from '../src/config/modules.js';
 import { ROUTES, IMPLEMENTED } from '../src/app/routes.js';
 import { validateRoutes } from '../src/core/router.js';
+import { navModel, locate } from '../src/app/nav.js';
+import en from '../src/i18n/en.js';
+import ar from '../src/i18n/ar.js';
 
 // Every module named in the specification's architecture section.
 const SPECIFIED_MODULES = [
@@ -64,5 +67,46 @@ describe('application routes', () => {
       const route = ROUTES.find((r) => r.moduleId === module.id);
       expect(route.path).toBe(module.path);
     }
+  });
+});
+
+describe('menu groups', () => {
+  it('puts every module in exactly one known group', () => {
+    for (const module of MODULES) expect(GROUPS, module.id).toContain(module.group);
+    const listed = navModel().flatMap((entry) => entry.items.map((module) => module.id));
+    expect(listed.sort()).toEqual(MODULES.map((module) => module.id).sort());
+  });
+
+  it('has no empty group and no repeated group', () => {
+    expect(new Set(GROUPS).size).toBe(GROUPS.length);
+    for (const group of GROUPS) expect(MODULES.some((module) => module.group === group), group).toBe(true);
+  });
+
+  it('lists the groups in the order of GROUPS and keeps the order of the modules inside each', () => {
+    const model = navModel();
+    expect(model.map((entry) => entry.group)).toEqual(GROUPS);
+    for (const entry of model) {
+      const expected = MODULES.filter((module) => module.group === entry.group).map((module) => module.id);
+      expect(entry.items.map((module) => module.id)).toEqual(expected);
+    }
+  });
+
+  it('leaves out a group that has no modules, such as one filtered away', () => {
+    const withoutDashboard = navModel(MODULES.filter((module) => module.id !== 'dashboard'));
+    expect(withoutDashboard.map((entry) => entry.group)).not.toContain('overview');
+  });
+
+  it('is named in English and in Arabic', () => {
+    for (const group of GROUPS) {
+      expect(en[`nav.group.${group}`], `en ${group}`).toBeTruthy();
+      expect(ar[`nav.group.${group}`], `ar ${group}`).toBeTruthy();
+    }
+  });
+
+  it('finds the module of a page and the size of its group, or nothing for an unknown page', () => {
+    expect(locate('/plywood')).toMatchObject({ module: { id: 'plywood' }, groupSize: 4 });
+    expect(locate('/')).toMatchObject({ module: { id: 'dashboard' }, groupSize: 1 });
+    expect(locate('/settings').groupSize).toBe(1);
+    expect(locate('/nope')).toBeNull();
   });
 });

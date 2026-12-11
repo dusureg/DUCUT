@@ -99,7 +99,7 @@ function report(ctx, data, body, reload) {
               .join(' · '),
             part.notes ?? '',
           ]),
-          { numeric: [2, 3, 4] },
+          { numeric: [2, 3, 4], codes: [0] },
         ),
         job
           ? h(

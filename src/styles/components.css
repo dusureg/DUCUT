@@ -1,0 +1,616 @@
+/* Reusable pieces: panels, readout plates, notices, chips, the tab bar and the forms used across the pages. */
+
+/* --- Panels -------------------------------------------------------------------------------------------------------- */
+
+.card {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  padding: var(--gap) 18px;
+  margin-bottom: var(--gap);
+}
+
+.card > h2:first-child,
+.card > h3:first-child {
+  margin-top: 0;
+}
+
+.stack {
+  display: grid;
+  gap: 12px;
+}
+
+.stack > h2 {
+  margin: 0;
+}
+
+.stack > h3 {
+  margin: 8px 0 0;
+  font-size: 1rem;
+}
+
+.panels {
+  display: grid;
+  gap: var(--gap);
+}
+
+/* A grid item may not be wider than its column, so a wide table scrolls inside its own wrapper instead of widening the page. */
+.stack > *,
+.panels > *,
+.content > * {
+  min-width: 0;
+}
+
+.form {
+  display: grid;
+  gap: var(--gap);
+  max-width: 520px;
+}
+
+.form-grid {
+  display: grid;
+  gap: var(--gap);
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+}
+
+.button-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.button-row button {
+  justify-self: auto;
+}
+
+.button-row .field.grow {
+  min-width: 12rem;
+}
+
+.picker {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--gap);
+  align-items: end;
+}
+
+.picker .field {
+  min-width: 200px;
+}
+
+.radio-group,
+.list-editor {
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 12px;
+  display: grid;
+  gap: 12px;
+}
+
+.radio-group {
+  gap: 8px;
+}
+
+.radio-group legend,
+.list-editor legend {
+  padding: 0 6px;
+  color: var(--muted);
+}
+
+.list-editor.invalid {
+  border-color: var(--danger);
+}
+
+.list-row {
+  display: grid;
+  gap: 8px;
+  padding-bottom: 12px;
+  border-bottom: 1px dashed var(--line-strong);
+}
+
+.list-row > button {
+  justify-self: start;
+}
+
+.link-list {
+  margin: 0;
+  padding-inline-start: 18px;
+  display: grid;
+  gap: 6px;
+}
+
+.import-summary,
+.client-details {
+  display: grid;
+  gap: 8px;
+}
+
+.client-details th {
+  width: 35%;
+  background: transparent;
+  font-weight: 500;
+}
+
+.empty-state {
+  border-style: dashed;
+  border-color: var(--line-strong);
+  color: var(--muted);
+}
+
+.empty-state p:last-child {
+  margin-bottom: 0;
+}
+
+.loading {
+  color: var(--muted);
+}
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: var(--gap);
+}
+
+.toolbar input[type="search"] {
+  flex: 1 1 200px;
+  max-width: 360px;
+}
+
+.sort-button {
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-weight: 700;
+  color: inherit;
+  text-align: start;
+}
+
+td.actions {
+  white-space: nowrap;
+}
+
+th.tick,
+td.tick {
+  width: 1%;
+  padding-inline-end: 4px;
+}
+
+.bulk-panel {
+  border-color: var(--amber);
+}
+
+.stat-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 24px;
+}
+
+.form-message {
+  margin: 0;
+  min-height: 1.5em;
+}
+
+.form-message.success {
+  color: var(--ok-text);
+}
+
+.form-message.error {
+  color: var(--danger);
+}
+
+.form-message.warning {
+  color: var(--warn-text);
+}
+
+/* --- Readout plates ------------------------------------------------------------------------------------------------ */
+
+/*
+ * A recessed display with a lit figure, like the digital readout on a machine. It stays dark in both themes. A cut corner
+ * on two opposite corners gives it its shape; the 1px edge follows the cut because the plate is drawn as two layers.
+ */
+.readout-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--gap);
+  margin-bottom: var(--gap);
+}
+
+/* A plate is 150px to 240px wide, so two sit side by side on a phone and they never stretch across a wide screen.
+   (A grid with minmax(150px, 240px) cannot do this: it counts the columns using the 240px maximum.) */
+.readout-grid > .readout {
+  flex: 1 1 150px;
+  max-width: 240px;
+}
+
+.readout {
+  --cut: var(--chamfer);
+  position: relative;
+  display: grid;
+  align-content: start;
+  gap: 6px;
+  min-width: 0;
+  padding: 14px 18px 16px;
+  background: var(--plate-line);
+  color: var(--readout);
+  clip-path: polygon(0 0, calc(100% - var(--cut)) 0, 100% var(--cut), 100% 100%, var(--cut) 100%, 0 calc(100% - var(--cut)));
+}
+
+[dir="rtl"] .readout {
+  clip-path: polygon(var(--cut) 0, 100% 0, 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, 0 100%, 0 var(--cut));
+}
+
+.readout::before {
+  content: '';
+  position: absolute;
+  inset: 1px;
+  background: var(--plate);
+  clip-path: polygon(0 0, calc(100% - var(--cut) + 0.6px) 0, 100% calc(var(--cut) - 0.6px), 100% 100%, calc(var(--cut) - 0.6px) 100%, 0 calc(100% - var(--cut) + 0.6px));
+}
+
+[dir="rtl"] .readout::before {
+  clip-path: polygon(calc(var(--cut) - 0.6px) 0, 100% 0, 100% calc(100% - var(--cut) + 0.6px), calc(100% - var(--cut) + 0.6px) 100%, 0 100%, 0 calc(var(--cut) - 0.6px));
+}
+
+.readout > * {
+  position: relative;
+}
+
+.readout-label {
+  font-size: 0.875rem;
+  color: var(--plate-label);
+}
+
+.readout-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 8px;
+  min-width: 0;
+}
+
+.readout-value {
+  font-weight: 700;
+  font-size: clamp(1.6rem, 1.2rem + 1.3vw, 2.25rem);
+  line-height: 1.05;
+  color: var(--readout);
+  text-shadow: 0 0 14px rgba(255, 176, 46, 0.28);
+  overflow-wrap: anywhere;
+}
+
+.readout-unit {
+  font-size: 1rem;
+  font-weight: 500;
+  color: var(--readout-unit);
+}
+
+.readout-small .readout-value {
+  font-size: 1.25rem;
+}
+
+/* --- Notices ------------------------------------------------------------------------------------------------------- */
+
+.notice {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--panel);
+  margin-bottom: var(--gap);
+}
+
+.notice .icon {
+  margin-top: 3px;
+}
+
+.notice .link-list {
+  margin-top: 8px;
+}
+
+.notice.success {
+  background: var(--ok-bg);
+  border-color: var(--ok-text);
+  color: var(--ok-text);
+}
+
+/*
+ * Warnings and errors carry a hazard stripe on their leading edge, the marking used on machine guards. It is used for
+ * nothing else, so it always means "read this".
+ */
+.notice.warning,
+.notice.error,
+.card.warning,
+.error-state,
+p.warning:not(.form-message) {
+  position: relative;
+  overflow: hidden;
+  padding-inline-start: 24px;
+}
+
+.notice.warning,
+.card.warning,
+p.warning:not(.form-message) {
+  background: var(--warn-bg);
+  border-color: var(--warn-text);
+  color: var(--warn-text);
+}
+
+.notice.error,
+.error-state {
+  background: var(--danger-bg);
+  border-color: var(--danger);
+  color: var(--danger);
+}
+
+.notice.warning::after,
+.card.warning::after,
+p.warning:not(.form-message)::after,
+.notice.error::after,
+.error-state::after {
+  content: '';
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  width: 8px;
+  background: repeating-linear-gradient(135deg, var(--hazard-warn-a) 0 5px, var(--hazard-warn-b) 5px 10px);
+}
+
+.notice.error::after,
+.error-state::after {
+  background: repeating-linear-gradient(135deg, var(--hazard-error-a) 0 5px, var(--hazard-error-b) 5px 10px);
+}
+
+.error {
+  color: var(--danger);
+}
+
+/* --- Chips ----------------------------------------------------------------------------------------------------------- */
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 8px;
+  border: 1px solid var(--line-strong);
+  border-radius: 2px;
+  font-size: 0.875rem;
+  font-weight: 500;
+  line-height: 1.6;
+  color: var(--text);
+  white-space: nowrap;
+}
+
+.chip-available {
+  border-color: var(--ok-text);
+  color: var(--ok-text);
+}
+
+.chip-partial {
+  border-color: var(--warn-text);
+  color: var(--warn-text);
+}
+
+.chip-planned {
+  border-style: dashed;
+  color: var(--muted);
+}
+
+.chip-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+}
+
+/* --- Tabs ---------------------------------------------------------------------------------------------------------- */
+
+/*
+ * The tab bar is drawn as a measuring scale: ticks along the bottom edge and a laser-line cursor under the open tab. The
+ * cursor slides to the tab that is opened; the previous and next buttons at the end shift one tab at a time.
+ */
+.tabbar {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin-bottom: var(--gap);
+}
+
+.tablist-wrap {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+}
+
+.tablist-wrap::after {
+  content: '';
+  position: absolute;
+  inset-inline: 0;
+  bottom: 0;
+  height: 9px;
+  pointer-events: none;
+  background:
+    repeating-linear-gradient(to right, var(--tick-strong) 0 1px, transparent 1px 40px) left bottom / 100% 9px no-repeat,
+    repeating-linear-gradient(to right, var(--tick) 0 1px, transparent 1px 8px) left bottom / 100% 5px no-repeat;
+}
+
+.tablist {
+  position: relative;
+  display: flex;
+  gap: 2px;
+  padding-bottom: 11px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  scroll-behavior: smooth;
+}
+
+.tablist::-webkit-scrollbar {
+  display: none;
+}
+
+.tab {
+  flex: none;
+  min-height: 44px;
+  padding: 0 18px;
+  border: 0;
+  border-radius: var(--radius) var(--radius) 0 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: 1rem;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.tab:hover:not(:disabled) {
+  background: var(--row-hover);
+  color: var(--text);
+}
+
+.tab[aria-selected="true"] {
+  color: var(--text);
+}
+
+.tab:focus-visible {
+  outline-offset: -2px;
+}
+
+/* The cursor lives in the same scrolling box as the tabs and is moved with a transform, so it also holds in right-to-left pages. */
+.tab-laser {
+  position: absolute;
+  left: 0;
+  bottom: 5px;
+  width: 0;
+  height: 3px;
+  background: var(--amber);
+  box-shadow: 0 0 10px 1px rgba(255, 176, 46, 0.5);
+  pointer-events: none;
+}
+
+.tab-laser[data-ready] {
+  transition: transform var(--medium) var(--ease), width var(--medium) var(--ease);
+}
+
+.tab-steps {
+  display: flex;
+  gap: 2px;
+}
+
+.tab-step {
+  width: 44px;
+  height: 44px;
+  border: 1px solid var(--line-strong);
+}
+
+.tab-content {
+  overflow-x: clip;
+  /* A sideways swipe over the content shifts the tab; the page still scrolls up and down and still zooms. */
+  touch-action: pan-y pinch-zoom;
+}
+
+.tab-panel[data-shift="forward"],
+.tab-panel[data-shift="backward"] {
+  animation: panel-in var(--medium) var(--ease);
+}
+
+.tab-panel[data-shift="forward"] {
+  --shift: 28px;
+}
+
+.tab-panel[data-shift="backward"] {
+  --shift: -28px;
+}
+
+[dir="rtl"] .tab-panel[data-shift="forward"] {
+  --shift: -28px;
+}
+
+[dir="rtl"] .tab-panel[data-shift="backward"] {
+  --shift: 28px;
+}
+
+@keyframes panel-in {
+  from {
+    opacity: 0;
+    transform: translateX(var(--shift));
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tab-panel[data-shift] {
+    animation: none;
+  }
+
+  .tab-laser[data-ready] {
+    transition: none;
+  }
+
+  .tablist {
+    scroll-behavior: auto;
+  }
+}
+
+/* --- Dashboard board ----------------------------------------------------------------------------------------------- */
+
+.board {
+  display: grid;
+  gap: 24px;
+}
+
+.board-group h3 {
+  margin: 0 0 10px;
+  font-size: 1rem;
+  color: var(--muted);
+}
+
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 10px;
+}
+
+.tile {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 6px 14px;
+  padding: 12px 14px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  color: var(--text);
+  text-decoration: none;
+  transition: border-color var(--fast) ease, background-color var(--fast) ease;
+}
+
+.tile:hover {
+  border-color: var(--accent-text);
+  background: var(--row-hover);
+}
+
+.tile .icon {
+  grid-row: span 2;
+  color: var(--accent-text);
+}
+
+.tile-name {
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+.tile.planned {
+  border-style: dashed;
+  color: var(--muted);
+}
+
+.tile.planned .icon {
+  color: var(--muted);
+}

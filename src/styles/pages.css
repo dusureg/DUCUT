@@ -1,0 +1,84 @@
+/* Rules for one page or one feature: the parts table, the cutting sketch, saved lists, labels and codes. */
+
+.parts-table td,
+.parts-table th {
+  padding: 4px 6px;
+  white-space: nowrap;
+}
+
+.parts-table input:not([type="checkbox"]) {
+  min-width: 84px;
+}
+
+.parts-table td:nth-child(2) input {
+  min-width: 140px;
+}
+
+.paste-box {
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 8px 12px;
+}
+
+.paste-box summary {
+  cursor: pointer;
+}
+
+.paste-box .form-message {
+  white-space: pre-line;
+}
+
+.sheet-figure {
+  margin: 0 0 var(--gap);
+  display: grid;
+  gap: 8px;
+}
+
+.sheet-figure figcaption {
+  gap: 12px;
+}
+
+/* The drawing keeps its own white paper so it reads the same in the light and dark themes. */
+.sheet-figure svg {
+  width: 100%;
+  height: auto;
+  max-height: 80vh;
+  background: #fff;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+}
+
+.saved-list li {
+  line-height: 2;
+}
+
+/* Labels, codes and reports. The label and the code keep white paper too: a scanner reads dark on light. */
+.label-preview {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: flex-start;
+}
+
+.label-figure,
+.code-frame {
+  margin: 0;
+  max-width: 100%;
+  background: #fff;
+  border: 1px solid var(--line-strong);
+  line-height: 0;
+}
+
+.code-frame {
+  display: inline-block;
+  padding: 8px;
+}
+
+.report-group {
+  break-inside: avoid-page;
+}
+
+/* The labels exist in the page only while printing (see modules/identification/print.js). */
+#label-print {
+  display: none;
+}

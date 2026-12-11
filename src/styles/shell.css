@@ -1,0 +1,468 @@
+/*
+ * The frame of the application: side menu, top bar and workspace.
+ *
+ * Wide screens (1024px and up): the menu sits beside the page and can be collapsed to a strip of icons (data-sidebar).
+ * Narrower screens: the menu is a drawer over the page (data-drawer), opened with the menu button.
+ * Every position uses logical properties, so the whole frame mirrors in a right-to-left page without extra rules.
+ */
+
+.skip-link {
+  position: fixed;
+  inset-block-start: 8px;
+  inset-inline-start: 8px;
+  z-index: 100;
+  transform: translateY(-220%);
+  background: var(--amber);
+  border-color: var(--amber);
+  color: var(--on-amber);
+  font-weight: 700;
+}
+
+.skip-link:focus {
+  transform: none;
+}
+
+.app-shell {
+  --sidebar-current: var(--sidebar-width);
+  display: grid;
+  grid-template-columns: var(--sidebar-current) minmax(0, 1fr);
+  min-height: 100vh;
+  min-height: 100dvh;
+}
+
+.scrim {
+  display: none;
+}
+
+/* --- Side menu ----------------------------------------------------------------------------------------------------- */
+
+.sidebar {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  height: 100dvh;
+  overflow: hidden;
+  background: var(--rail-bg);
+  color: var(--rail-text);
+  border-inline-end: 1px solid var(--rail-line);
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex: none;
+  /* Same height as the top bar, so the line under the logo continues across the page. It may grow if the text wraps. */
+  min-height: var(--topbar-height);
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--rail-line);
+}
+
+.brand-mark {
+  flex: none;
+}
+
+[dir="rtl"] .brand-mark {
+  transform: scaleX(-1);
+}
+
+.brand-plate {
+  fill: var(--amber);
+}
+
+.brand-ring {
+  stroke: var(--on-amber);
+}
+
+.brand-core {
+  fill: var(--on-amber);
+}
+
+.brand-name {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.2;
+}
+
+.brand-top {
+  font-weight: 700;
+  font-size: 1rem;
+  color: #fff;
+}
+
+.brand-bottom {
+  font-size: 0.875rem;
+  color: var(--rail-muted);
+}
+
+.sidebar-nav {
+  flex: 1;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 10px 10px 20px;
+}
+
+.nav-group + .nav-group {
+  margin-top: 14px;
+}
+
+.nav-group-title {
+  display: block;
+  padding: 6px 10px 4px;
+  font-size: 0.875rem;
+  font-weight: 700;
+  color: var(--rail-muted);
+}
+
+.sidebar-nav ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 2px;
+}
+
+.sidebar-nav a {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 42px;
+  padding: 0 10px;
+  border-radius: var(--radius);
+  color: var(--rail-text);
+  text-decoration: none;
+}
+
+.sidebar-nav a:hover {
+  background: var(--rail-hover);
+  color: #fff;
+}
+
+.sidebar-nav a:focus-visible,
+.sidebar .icon-button:focus-visible {
+  outline-color: var(--rail-focus);
+}
+
+.sidebar-nav a[aria-current="page"] {
+  background: var(--rail-active);
+  color: #fff;
+}
+
+/* The amber bar on the open page's entry, like the lit key on a control panel. */
+.sidebar-nav a[aria-current="page"]::before {
+  content: '';
+  position: absolute;
+  inset-block: 8px;
+  inset-inline-start: 0;
+  width: 3px;
+  background: var(--amber);
+}
+
+.sidebar-nav a[aria-current="page"] .nav-icon {
+  color: var(--amber);
+}
+
+.sidebar-nav a.planned {
+  color: var(--rail-muted);
+}
+
+.nav-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.badge {
+  flex: none;
+  padding: 0 6px;
+  border: 1px dashed currentColor;
+  border-radius: 2px;
+  font-size: 0.8125rem;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+
+.sidebar .icon-button {
+  color: var(--rail-text);
+}
+
+.sidebar .icon-button:hover:not(:disabled) {
+  background: var(--rail-hover);
+  border-color: transparent;
+}
+
+.sidebar .drawer-close {
+  display: none;
+  margin-inline-start: auto;
+}
+
+/* --- Top bar ------------------------------------------------------------------------------------------------------- */
+
+.workspace {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.topbar {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: var(--topbar-height);
+  padding: 8px max(clamp(12px, 2.4vw, 28px), env(safe-area-inset-right)) 8px max(clamp(12px, 2.4vw, 28px), env(safe-area-inset-left));
+  background: var(--bg);
+  border-bottom: 1px solid var(--line);
+}
+
+.icon-button {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 40px;
+  height: 40px;
+  min-height: 0;
+  padding: 0;
+  background: transparent;
+  border-color: transparent;
+}
+
+.icon-button:hover:not(:disabled) {
+  background: var(--panel-2);
+  border-color: var(--line-strong);
+}
+
+.topbar-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 0 12px;
+  background: transparent;
+}
+
+.topbar-brand {
+  display: none;
+}
+
+.crumb {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 1;
+  min-width: 0;
+  color: var(--muted);
+}
+
+.crumb-page {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text);
+  font-weight: 500;
+}
+
+.topbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-inline-start: auto;
+}
+
+/* The menu button shows the icon for what it does now; the script keeps its label in step. */
+.menu-toggle .ico-collapse,
+.menu-toggle .ico-expand {
+  display: none;
+}
+
+.theme-toggle[data-mode="dark"] .ico-moon,
+.theme-toggle[data-mode="light"] .ico-sun {
+  display: none;
+}
+
+/* --- Workspace ----------------------------------------------------------------------------------------------------- */
+
+.content {
+  flex: 1;
+  width: 100%;
+  max-width: var(--content-max);
+  padding: 28px max(clamp(16px, 3vw, 40px), env(safe-area-inset-right)) 56px max(clamp(16px, 3vw, 40px), env(safe-area-inset-left));
+  outline: none;
+}
+
+.notice-slot {
+  width: 100%;
+  max-width: var(--content-max);
+  padding: 16px max(clamp(16px, 3vw, 40px), env(safe-area-inset-right)) 0 max(clamp(16px, 3vw, 40px), env(safe-area-inset-left));
+}
+
+.notice-slot + .content {
+  padding-top: 20px;
+}
+
+.page-header {
+  margin-bottom: 20px;
+}
+
+.page-header h1,
+.page-header h2 {
+  margin-bottom: 4px;
+}
+
+.page-header p {
+  margin: 0;
+  max-width: 72ch;
+}
+
+/* --- Wide screens: the menu beside the page ------------------------------------------------------------------------ */
+
+@media (min-width: 1024px) {
+  .app-shell {
+    transition: grid-template-columns var(--medium) var(--ease);
+  }
+
+  .app-shell[data-sidebar="collapsed"] {
+    --sidebar-current: var(--rail-width);
+  }
+
+  .menu-toggle .ico-menu {
+    display: none;
+  }
+
+  .app-shell[data-sidebar="expanded"] .menu-toggle .ico-collapse,
+  .app-shell[data-sidebar="collapsed"] .menu-toggle .ico-expand {
+    display: inline-block;
+  }
+
+  /* Collapsed: icons only. The names stay in the page for screen readers and as tooltips. */
+  .app-shell[data-sidebar="collapsed"] .brand-name,
+  .app-shell[data-sidebar="collapsed"] .nav-label,
+  .app-shell[data-sidebar="collapsed"] .nav-group-title,
+  .app-shell[data-sidebar="collapsed"] .badge {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    clip-path: inset(50%);
+    white-space: nowrap;
+    border: 0;
+  }
+
+  .app-shell[data-sidebar="collapsed"] .brand {
+    justify-content: center;
+    padding-inline: 0;
+  }
+
+  .app-shell[data-sidebar="collapsed"] .sidebar-nav {
+    padding-inline: 10px;
+  }
+
+  .app-shell[data-sidebar="collapsed"] .sidebar-nav a {
+    justify-content: center;
+    padding: 0;
+  }
+
+  .app-shell[data-sidebar="collapsed"] .nav-group + .nav-group {
+    margin-top: 8px;
+    padding-top: 8px;
+    border-top: 1px solid var(--rail-line);
+  }
+}
+
+/* --- Narrower screens: the menu is a drawer ------------------------------------------------------------------------ */
+
+@media (max-width: 1023.98px) {
+  .app-shell {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .sidebar {
+    position: fixed;
+    inset-block: 0;
+    inset-inline-start: 0;
+    z-index: 60;
+    width: min(88vw, 320px);
+    height: 100dvh;
+    transform: translateX(-100%);
+    visibility: hidden;
+    transition: transform var(--medium) var(--ease), visibility 0s linear var(--medium);
+    padding-inline-start: env(safe-area-inset-left);
+  }
+
+  [dir="rtl"] .sidebar {
+    transform: translateX(100%);
+    padding-inline-start: 0;
+    padding-inline-end: env(safe-area-inset-right);
+  }
+
+  .app-shell[data-drawer="open"] .sidebar {
+    transform: none;
+    visibility: visible;
+    transition: transform var(--medium) var(--ease), visibility 0s;
+  }
+
+  .scrim {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 50;
+    background: var(--scrim);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity var(--medium) ease;
+  }
+
+  .app-shell[data-drawer="open"] .scrim {
+    opacity: 1;
+    pointer-events: auto;
+  }
+
+  .sidebar .drawer-close {
+    display: inline-grid;
+  }
+
+  .topbar-brand {
+    display: block;
+    line-height: 0;
+  }
+
+  .crumb-group,
+  .crumb-sep {
+    display: none;
+  }
+
+  .content {
+    padding-top: 20px;
+  }
+}
+
+@media (max-width: 480px) {
+  .topbar {
+    gap: 8px;
+  }
+
+  .topbar-brand {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app-shell,
+  .sidebar,
+  .scrim {
+    transition: none !important;
+  }
+}

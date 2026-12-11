@@ -130,7 +130,7 @@ export function render(outlet, ctx) {
         });
         return [box, part.id, part.name, fmt(part.quantity ?? 1, 0), part.quantity > 1 ? `${first} … ${last}` : first];
       });
-      partsHost.replaceChildren(dataTable([all, t('f.code'), t('f.name'), t('f.quantity'), t('lbl.pieceCodes')], rows, { numeric: [3] }));
+      partsHost.replaceChildren(dataTable([all, t('f.code'), t('f.name'), t('f.quantity'), t('lbl.pieceCodes')], rows, { numeric: [3], codes: [1] }));
     }
     function expandPartLines() {
       return allParts.map((part) => {

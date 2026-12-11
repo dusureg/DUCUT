@@ -1,9 +1,11 @@
 import { defineConfig } from 'vite';
+import { thirdPartyNotices } from './build/third-party-notices.js';
 
 // VITE_BASE is set by the deploy workflow to "/<repository-name>/" so that
 // assets resolve correctly on GitHub Pages project sites. Local dev uses "/".
 export default defineConfig({
   base: process.env.VITE_BASE ?? '/',
+  plugins: [thirdPartyNotices()],
   build: {
     outDir: 'dist',
     sourcemap: true,

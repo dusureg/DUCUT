@@ -141,7 +141,7 @@ export function buildSheetSketch(sheet, options = {}) {
       viewBox,
       role: 'img',
       'aria-label': title || `${format(length)}×${format(width)}`,
-      'font-family': 'IBM Plex Sans, IBM Plex Sans Arabic, Arial, sans-serif',
+      'font-family': 'Tajawal, Arial, sans-serif',
       preserveAspectRatio: 'xMidYMid meet',
     },
     node('rect', { x: round(-gutter), y: round(-gutter - header), width: round(length + 2 * gutter), height: round(width + 2 * gutter + header), fill: '#ffffff' }),
