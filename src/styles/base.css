@@ -174,7 +174,9 @@ button.primary:hover:not(:disabled) {
   border-color: var(--amber-hover);
 }
 
-input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="range"]),
+/* The :where() keeps the "every kind of box except the check boxes" selector at the weight of a plain element, so a rule for a
+   single field (a red border, a wider box) wins without having to repeat the whole list. */
+input:where(:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="range"])),
 select,
 textarea {
   min-width: 0;
@@ -186,7 +188,7 @@ textarea {
   color: var(--text);
 }
 
-input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="range"]),
+input:where(:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="range"])),
 textarea {
   width: 100%;
 }

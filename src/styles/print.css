@@ -47,6 +47,46 @@
     display: none !important;
   }
 
+  /* A calculation prints its own summary (inputs, results, warnings) instead of the screen form. A warning about the numbers is part
+     of the result, so unlike the other notices it is kept on paper. */
+  .calc .notice {
+    display: flex !important;
+  }
+
+  .print-only {
+    display: block;
+  }
+
+  .calc-top {
+    display: block;
+  }
+
+  .calc-out {
+    position: static;
+  }
+
+  /* The page opens with what was entered, and the results follow. */
+  .calc-print {
+    order: -1;
+  }
+
+  .calc-print th,
+  .calc-print td {
+    padding-block: 4px;
+  }
+
+  /* A heading is never left at the foot of a page with its text on the next one, and a short block is not cut in two. */
+  .calc h3,
+  .calc h4 {
+    break-after: avoid;
+  }
+
+  .calc .notice,
+  .calc-limits,
+  .calc-plates {
+    break-inside: avoid;
+  }
+
   .app-shell {
     display: block;
   }

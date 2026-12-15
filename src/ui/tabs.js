@@ -27,7 +27,10 @@ function startsInsideSideScroller(target, boundary) {
  * from the side the new tab lies on, and a marker slides along the bar to the open tab. In a right-to-left page every
  * direction is mirrored. With one tab the bar is left out.
  *
- * @param {{ id: string, title: string, note?: string, tabs: { id: string, title: string, render: (el: HTMLElement, ctx: object) => void }[] }} spec
+ * `render(el, ctx, controller)` gets a controller with `select(tabId)`, so a tab can send the person to another one
+ * (opening a saved calculation takes them to the calculator tab). An unknown id is a mistake in the page and throws.
+ *
+ * @param {{ id: string, title: string, note?: string, tabs: { id: string, title: string, render: (el: HTMLElement, ctx: object, controller: { select: (tabId: string) => void }) => void }[] }} spec
  */
 export function renderTabs(outlet, ctx, { id, title, note = null, tabs }) {
   const doc = outlet.ownerDocument;
@@ -36,6 +39,14 @@ export function renderTabs(outlet, ctx, { id, title, note = null, tabs }) {
   const domId = (part) => `tabs-${id}-${part}`;
 
   let index = Math.max(0, tabs.findIndex((tab) => tab.id === remembered.get(id)));
+
+  const controller = {
+    select(tabId) {
+      const position = tabs.findIndex((tab) => tab.id === tabId);
+      if (position === -1) throw new RangeError(`Unknown tab: ${String(tabId)}`);
+      show(position);
+    },
+  };
 
   const content = h('div', { class: 'tab-content' });
   const laser = h('span', { class: 'tab-laser', 'aria-hidden': 'true' });
@@ -99,7 +110,7 @@ export function renderTabs(outlet, ctx, { id, title, note = null, tabs }) {
       'data-shift': shift,
     });
     content.replaceChildren(holder);
-    tabs[index].render(holder, ctx);
+    tabs[index].render(holder, ctx, controller);
 
     if (many) {
       placeLaser();

@@ -56,7 +56,41 @@ describe('translations for computed keys', () => {
     const { PRINT_MODES } = await import('../src/engines/label-print.js');
     const { QR_LEVELS } = await import('../src/engines/codes.js');
     const { GRAINS, EDGE_SIDES } = await import('../src/engines/parts.js');
+    const { UNITS, UNIT_CATEGORIES } = await import('../src/engines/units.js');
+    const { PRICE_UNITS } = await import('../src/engines/material-calc.js');
+    const { LOG_METHODS } = await import('../src/engines/log-volume.js');
+    const { TOOLS, ERROR_CODES, WARNING_CODES, HINT_CODES, LIMIT_CODES, STEP_IDS, FIGURE_IDS, SUMMARY_KINDS, INCOMPLETE_CODES } = await import('../src/services/calc-forms.js');
+    const { LAYOUTS, allFieldKeys, allChoices } = await import('../src/services/calc-layouts.js');
+    const choices = allChoices().map(([key, option]) => `${key}.${option}`);
+    const calculatorFamilies = {
+      'calc.cat.': UNIT_CATEGORIES,
+      'calc.err.': ERROR_CODES,
+      // The labels of every field, plus the columns of the stations table and the names the engines give to a fault with the stations as a whole.
+      'calc.f.': [...allFieldKeys(), 'position', 'diameter', 'width', 'height', 'stations', 'measurements'],
+      'calc.fig.': FIGURE_IDS,
+      // Only the choices that explain the option picked have a help text (see HELP_CHOICES in calc-fields.js).
+      'calc.help.': choices.filter((choice) => ['shape', 'segmentMethod', 'middleKind'].includes(choice.split('.')[0])),
+      'calc.hint.': HINT_CODES,
+      'calc.intro.': TOOLS,
+      'calc.limit.': LIMIT_CODES,
+      'calc.method.': LOG_METHODS,
+      'calc.methodNote.': LOG_METHODS,
+      'calc.need.': INCOMPLETE_CODES.filter((code) => code !== 'REQUIRED'),
+      'calc.opt.': choices,
+      'calc.per.': PRICE_UNITS,
+      'calc.sec.': [...new Set(TOOLS.flatMap((tool) => LAYOUTS[tool].map((section) => section.id)))],
+      'calc.secNote.': ['log'],
+      'calc.show.': ['volume', 'mass'],
+      'calc.step.': STEP_IDS,
+      'calc.suffix.': ['percent', 'kgm2'],
+      'calc.sum.': Object.entries(SUMMARY_KINDS).filter(([, kind]) => kind !== 'text').map(([key]) => key),
+      'calc.sym.': Object.keys(UNITS),
+      'calc.unit.': Object.keys(UNITS),
+      'calc.warn.': WARNING_CODES,
+      'opt.calc.': TOOLS,
+    };
     const families = {
+      ...calculatorFamilies,
       'lbl.template.': [...LABEL_TEMPLATES.map((template) => template.id), 'custom'],
       'lbl.codes.': CODE_MODES,
       'lbl.mode.': PRINT_MODES,

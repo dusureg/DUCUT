@@ -13,6 +13,7 @@ export const IMPLEMENTED = Object.freeze({
   'layered-materials': () => import('../modules/layered-materials/index.js'),
   'sheet-management': () => import('../modules/sheet-management/index.js'),
   timber: () => import('../modules/timber/index.js'),
+  'log-calculator': () => import('../modules/log-calculator/index.js'),
   costing: () => import('../modules/costing/index.js'),
   projects: () => import('../modules/projects/index.js'),
   'parts-management': () => import('../modules/parts-management/index.js'),
