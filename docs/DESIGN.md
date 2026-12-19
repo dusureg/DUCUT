@@ -110,10 +110,16 @@ position; this has not been tried with a real screen reader (see the end of this
 |---|---|---|
 | `readout({ label, value, unit, small })` | `src/ui/components.js` | `value` is text that is already formatted; the plate adds nothing to it |
 | `chip(text, kind)` | same | kinds: neutral, available, partial, planned; "planned" is also dashed, so it does not rely on colour |
-| `icon(name)`, `brandMark()` | `src/ui/icons.js` | Lucide icons, drawn with square caps; two icons are custom (standing log, logo mark) |
+| `icon(name)`, `brandMark()` | `src/ui/icons.js` | Lucide icons, drawn with square caps; two icons are custom (standing log, logo mark). The mark's shapes come from `src/brand/mark.js`; its colours from `--amber` and `--on-amber`, and it is not mirrored in right-to-left pages |
 | Module board | dashboard | tiles grouped like the menu, with phase and status chips |
 | Tables | `.table-wrap` | `.num` aligns to the end, `.code` never wraps |
 | Notices | `.notice` and `.form-message` | error and warning carry an icon and a word, not only a colour |
+
+## Logo and icons
+
+The mark is flat-sawn timber grain: three nested pointed arches, cut across by one saw line. The part below the cut is slid sideways, so the legs of the arches no longer continue the lines above and read like the bars of a barcode: timber on one side of the kerf, a labelled part on the other. It sits on the chamfered plate (two cut corners) used for buttons and plates in the interface. Colours are the amber of the interface and its dark ink, on a night background for the app icons.
+
+Two drawings share the idea: *full* (three arches) from 40 px up, and *small* (two heavier arches) for the favicon, so the cut and the grain still read at 16 px. Everything is plain paths on a 64 × 64 grid with no clip paths or ids, so the same shapes serve the menu logo (built as DOM, coloured by tokens) and the files (`public/`, written by `build/make-icons.cjs`). The maskable icon keeps the plate inside the 80 % safe circle; the iOS icon has a night backdrop because iOS rounds the corners itself. `tests/brand-assets.test.js` checks that every shape stays inside the plate and the safe margins, and that the SVG files are exactly what the module produces. Chosen from three rounds of candidates (rings with a cut looked like a target or a prohibition sign; the arches read as wood).
 
 ## Printing
 

@@ -2,13 +2,14 @@
 
 A browser-based engineering toolkit for furniture factories and joinery workshops: timber calculations, panel and plywood databases, cutting optimisation, production labelling, edge-banding, costing and project records.
 
-**Current status: Phase 1 (foundation), data exchange and repository sync, the Phase 2 material databases, Phase 3 (timber calculator, log calculator, unit converter, saved calculations), Phase 4 (parts, cut lists, identification labels, barcodes and QR codes, edge banding), and the cutting sketch (the first part of Phase 5).** The interface has been redesigned (industrial control-panel look, light and dark, side menu that collapses, tabs that can be shifted, phone, tablet and desktop layouts) and uses the Tajawal font; see [Interface](#interface). The calculators are documented in [docs/CALCULATIONS.md](docs/CALCULATIONS.md). The rest of Phase 5, Phase 6 (costing, versions, reports) and Phase 7 (backup, PWA) are not built. See [Implementation status](#implementation-status).
+**Current status: Phase 1 (foundation), data exchange and repository sync, the Phase 2 material databases, Phase 3 (timber calculator, log calculator, unit converter, saved calculations), Phase 4 (parts, cut lists, identification labels, barcodes and QR codes, edge banding), and the cutting sketch (the first part of Phase 5), plus a new logo and an installable app that works offline (the browser side of Phase 7).** The interface has been redesigned (industrial control-panel look, light and dark, side menu that collapses, tabs that can be shifted, phone, tablet and desktop layouts) and uses the Tajawal font; see [Interface](#interface). The calculators are documented in [docs/CALCULATIONS.md](docs/CALCULATIONS.md). The rest of Phase 5, Phase 6 (costing, versions, reports) and the rest of Phase 7 (backup and restore, integrity checks) are not built. See [Installing and offline use](#installing-and-offline-use). See [Implementation status](#implementation-status).
 
 ## Architecture
 
 ```
 src/
-  app/        Start-up, shell (side menu + top bar + workspace), menu model, remembered menu state, route table, appearance (theme, language), refresh
+  app/        Start-up, shell (side menu + top bar + workspace), menu model, remembered menu state, route table, appearance (theme, language), refresh, and pwa.js (registers the service worker; install prompt, connection state, updates)
+  brand/      The logo mark as data (mark.js) and the list of brand files (assets.js)
   config/     Module registry, user preferences (localStorage), repository and Dusur link settings
   core/       Hash router; entity definitions and record validation (one definition drives forms, tables, checks and CSV)
   database/   IndexedDB: schema + versioned migrations, Database wrapper (single and multi-store transactions)
@@ -20,8 +21,9 @@ src/
   ui/         Generic list/form page for any entity (with bulk edit and project scope), production pages (project and cut-list picker), tabs (with the rules for keys and swipes kept apart in tab-logic.js), icons, readout plates and status chips, the calculator screens (calc-kit, calc-fields, calc-results, calc-units, calc-saved)
   utils/      DOM helper (text is never inserted as HTML), SHA-256, number parsing (Arabic digits), CSV, file download
   styles/     fonts.css (Tajawal), tokens.css (colours for light, dark and paper, sizes), base, shell (menu, top bar), components, pages, calc (calculator pages), print
-build/        Vite plugin that publishes THIRD_PARTY_NOTICES.md with the built app
-tests/        Vitest suites (41 files, 1138 tests) and helpers (a fake GitHub API, a small CSS reader)
+build/        Vite plugins (THIRD_PARTY_NOTICES.md, and the service worker with the list of files to save), the service worker template, and make-icons.cjs (writes the favicon and app icons)
+public/       Favicon, app icons and the web app manifest, copied as they are into the build
+tests/        Vitest suites (44 files, 1218 tests) and helpers (a fake GitHub API, a small CSS reader)
 e2e/          Browser checks (Playwright, run by hand): see e2e/README.md
 docs/         DESIGN.md (interface design and its rules), CALCULATIONS.md (every formula, assumption and limit of the calculators), DUSUR_PORTAL_PROMPT.md (Claude context for the Dusur portal)
 .github/workflows/  test.yml (every push and PR), deploy.yml (main → GitHub Pages)
@@ -185,9 +187,19 @@ npm run build     # production build into dist/
 
 Open the repository in Codespaces. `.devcontainer/devcontainer.json` installs dependencies and forwards port 5173. Run `npm run dev` and open the forwarded port.
 
+## Installing and offline use
+
+**Logo and icons.** The mark is a piece of timber's flat-sawn grain (nested arches) cut across by one saw line, with the lower part slid sideways so the grain reads like a barcode, on the chamfered plate that the interface uses everywhere. It is defined once as data in `src/brand/mark.js`; the menu logo is built from it, and `build/make-icons.cjs` writes `public/favicon.svg`, `favicon.ico` (16, 32 and 48 px), `apple-touch-icon.png`, `icons/icon-192.png`, `icon-512.png`, a maskable 512 px icon and `icons/mark.svg` from it (needs Playwright, run by hand; the SVG files are checked by `tests/brand-assets.test.js` to be exactly what the mark produces). A simpler two-arch drawing is used for the favicon so it reads at 16 px.
+
+**Installable.** `public/manifest.webmanifest` names the app (short name "Timber Intel"), opens it as its own window, and lists the icons and four shortcuts (cutting sketch, timber calculators, log calculator, parts). Every address in it is relative, so it works under any base path (GitHub Pages serves `/<repository>/`). Chromium's own check (`Page.getInstallabilityErrors`) reports no errors for the built app. On Android and desktop Chrome or Edge, use the browser's "Install app" option; on iPhone and iPad use Share, then "Add to Home Screen".
+
+**Offline.** The build writes `dist/sw.js` from `build/sw-template.js` (plugin `build/service-worker.js`): it lists every file of the build (pages, scripts, styles, fonts, icons: 53 files, about 770 kB) with a version that changes whenever any file changes. On the first visit the worker saves all of them in one cache; if any file cannot be saved the install fails as a whole, so a half-saved app never runs. From then on the app's own files come from that copy, so the app starts and works with no connection, in both languages. Requests to other sites (GitHub) are never touched. A new version installs in the background and waits; it takes over only when asked or when the app is next opened with no other window of it open, and then the old saved files are deleted. Only a production build registers the worker (`src/app/pwa.js`), so development is never served from a saved copy. Workers need https or localhost: on a plain http address the app works, but not offline.
+
+**How it was verified (Chromium, by running it).** `tests/service-worker.test.js` runs the real worker in a sandbox with stand-ins for the cache and the network (22 tests, and five rules were broken on purpose to confirm tests catch them); `tests/pwa.test.js` covers the page side (31 tests); `e2e/offline.cjs` loads the built app, checks that the worker saved exactly the files in its list, switches the network off, reloads, opens nine pages in English and the timber page in Arabic with the Arabic font from the saved copy, calculates and saves a record offline, checks that a request to GitHub fails at once and is not answered from the saved copy, simulates a new version (installs and waits, then takes over and removes the old files), and asks the browser whether the manifest is installable.
+
 ## Testing
 
-`npm test` runs all 41 suites (1138 tests). The main ones:
+`npm test` runs all 44 suites (1218 tests). The main ones:
 
 | Suite | Covers |
 |---|---|
@@ -275,7 +287,7 @@ No environment variables are required. `VITE_BASE` is set by the deploy workflow
 - The Dusur client file layout has not been checked against a real file. Client lookup supports the CryptoJS passphrase format, optionally wrapped in a JSON field named `data`, `ciphertext`, `encrypted`, `payload` or `content`. Anything else fails with an error.
 - The repository sync writes one file through the GitHub Contents API. GitHub limits apply to the size of a file. The app reports GitHub's error if a snapshot is too large. Large data sets will need a different approach.
 - The app does not yet check the portal repository's own data, and it does not write to the portal's client files.
-- The PWA manifest and offline service worker are not added yet. The app's data already lives in the browser, but the app shell is not cached for offline use.
+- **Offline and install.** The service worker, the manifest and the icons exist and were checked in Chromium (see [Installing and offline use](#installing-and-offline-use)). Not done yet: the install button, offline indicator and "new version" banner inside the app (the browser's own install option works, and a new version takes over the next time the app is opened with no other window of it open). Safari, iOS, Firefox and a real phone's install flow were not used to check any of this. The data is stored only in the browser: clearing the site's data deletes it, and there is no backup and restore yet (Phase 7); use Export JSON or the repository sync regularly.
 - **Interface.** Tajawal's figures are proportional (it has no tabular figures), so numbers in a column line up at the end of the cell and by decimals, not digit by digit. Safari and iOS browsers ignore the font metric overrides, so text sits about 2 to 3px higher than centred in buttons there. The interface was checked in Chromium only (desktop, phone and tablet sizes, English and Arabic, light and dark); Safari, iOS and Firefox, a real phone's touch screen and a screen reader were not used. There is no automated visual comparison, only screenshots looked at by eye.
 - The exported cutting sketch (an SVG file) names Tajawal first and Arial second; on a computer without Tajawal installed, the file shows its text in Arial or the system's Arabic font.
 - The dev-only tooling (Vite 5, Vitest 2) has npm audit advisories. The production build has no known vulnerabilities (`npm audit --omit=dev`).

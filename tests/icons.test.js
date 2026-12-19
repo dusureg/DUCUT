@@ -99,10 +99,15 @@ describe('icon()', () => {
 });
 
 describe('brandMark()', () => {
-  it('is a plate with two rings and a centre, coloured from the stylesheet', () => {
+  it('is a plate with three arches of grain and six legs below the cut, coloured from the stylesheet', () => {
     const svg = brandMark({ size: 40, doc: fakeDoc() });
-    expect(svg.attrs).toMatchObject({ viewBox: '0 0 40 40', width: '40', 'aria-hidden': 'true', class: 'brand-mark' });
-    expect(svg.children.map((child) => child.attrs.class)).toEqual(['brand-plate', 'brand-ring', 'brand-ring', 'brand-core']);
-    expect(svg.children.some((child) => 'fill' in child.attrs && child.attrs.fill !== 'none')).toBe(false);
+    expect(svg.attrs).toMatchObject({ viewBox: '0 0 64 64', width: '40', height: '40', 'aria-hidden': 'true', class: 'brand-mark' });
+    expect(svg.children.map((child) => child.attrs.class)).toEqual(['brand-plate', 'brand-grain', 'brand-grain', 'brand-grain', 'brand-leg', 'brand-leg', 'brand-leg', 'brand-leg', 'brand-leg', 'brand-leg']);
+    // No colour is written into the shapes: the stylesheet decides (theme tokens), so the mark follows light and dark.
+    for (const child of svg.children) {
+      expect(child.attrs.stroke).toBeUndefined();
+      expect(['none', undefined]).toContain(child.attrs.fill);
+      expect(child.attrs.d).toMatch(/^M[\d.]+ /);
+    }
   });
 });

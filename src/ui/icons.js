@@ -29,6 +29,7 @@ import CircleCheck from 'lucide/dist/esm/icons/circle-check.mjs';
 import TriangleAlert from 'lucide/dist/esm/icons/triangle-exclamation-point.mjs';
 import CircleAlert from 'lucide/dist/esm/icons/circle-exclamation-point.mjs';
 import Info from 'lucide/dist/esm/icons/info.mjs';
+import { markGeometry } from '../brand/mark.js';
 
 /**
  * Icons are inline SVG so they take the text colour, work offline and need no request. Most come from Lucide (ISC licence,
@@ -145,14 +146,17 @@ export function icon(name, { size = 20, className = '', doc = globalThis.documen
   return svg;
 }
 
-/** The brand mark: a plate with two cut corners and the rings of a log cross-section. Colours come from the stylesheet. */
+/**
+ * The brand mark (see src/brand/mark.js): timber grain cut by a saw line, on a plate with two cut corners.
+ * Colours come from the stylesheet (.brand-plate, .brand-grain, .brand-leg), so the mark follows the theme.
+ */
 export function brandMark({ size = 36, doc = globalThis.document } = {}) {
-  const svg = shape('svg', { viewBox: '0 0 40 40', width: size, height: size, 'aria-hidden': 'true', focusable: 'false', class: 'brand-mark' }, doc);
+  const mark = markGeometry('full');
+  const svg = shape('svg', { viewBox: `0 0 ${mark.size} ${mark.size}`, width: size, height: size, 'aria-hidden': 'true', focusable: 'false', class: 'brand-mark' }, doc);
   svg.append(
-    shape('path', { class: 'brand-plate', d: 'M0 0H30L40 10V40H10L0 30Z' }, doc),
-    shape('circle', { class: 'brand-ring', cx: 20, cy: 20, r: 11, fill: 'none', 'stroke-width': 2.5 }, doc),
-    shape('circle', { class: 'brand-ring', cx: 20, cy: 20, r: 5.5, fill: 'none', 'stroke-width': 2.5 }, doc),
-    shape('circle', { class: 'brand-core', cx: 20, cy: 20, r: 1.5 }, doc),
+    shape('path', { class: 'brand-plate', d: mark.tile }, doc),
+    ...mark.arches.map((d) => shape('path', { class: 'brand-grain', d, fill: 'none', 'stroke-width': mark.strokeWidth, 'stroke-linejoin': 'round' }, doc)),
+    ...mark.legs.map((d) => shape('path', { class: 'brand-leg', d }, doc)),
   );
   return svg;
 }

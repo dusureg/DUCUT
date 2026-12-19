@@ -65,19 +65,16 @@
   flex: none;
 }
 
-[dir="rtl"] .brand-mark {
-  transform: scaleX(-1);
-}
-
 .brand-plate {
   fill: var(--amber);
 }
 
-.brand-ring {
+/* The logo is not mirrored in right-to-left pages: it is a mark, not a direction. */
+.brand-grain {
   stroke: var(--on-amber);
 }
 
-.brand-core {
+.brand-leg {
   fill: var(--on-amber);
 }
 

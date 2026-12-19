@@ -7,11 +7,14 @@
     <!-- One tag per system theme. When the person forces a theme in the app, a tag without a media query is put in front of these. -->
     <meta name="theme-color" content="#e3e8ec" media="(prefers-color-scheme: light)" />
     <meta name="theme-color" content="#121820" media="(prefers-color-scheme: dark)" />
-    <link
-      rel="icon"
-      type="image/svg+xml"
-      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Cpath d='M0 0H30L40 10V40H10L0 30Z' fill='%23ffb02e'/%3E%3Ccircle cx='20' cy='20' r='11' fill='none' stroke='%231b1200' stroke-width='2.5'/%3E%3Ccircle cx='20' cy='20' r='5.5' fill='none' stroke='%231b1200' stroke-width='2.5'/%3E%3Ccircle cx='20' cy='20' r='1.5' fill='%231b1200'/%3E%3C/svg%3E"
-    />
+    <!-- The icons, the manifest and the service worker (registered in src/app/pwa.js) make the app installable and usable offline. -->
+    <link rel="icon" href="/favicon.ico" sizes="48x48" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="Timber Intel" />
     <title>Timber &amp; Industrial Material Intelligence</title>
   </head>
   <body>

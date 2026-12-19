@@ -4,6 +4,7 @@ import { loadPreferences, savePreferences, validatePreferences } from '../config
 import { applyPreferences } from './appearance.js';
 import { loadUiState, saveUiState } from './ui-state.js';
 import { renderShell } from './shell.js';
+import { createPwa } from './pwa.js';
 import { ROUTES } from './routes.js';
 import { h } from '../utils/dom.js';
 import { t } from '../i18n/index.js';
@@ -39,7 +40,18 @@ const VIEWS = Object.freeze({
  * Starts the application inside `root`.
  * A failing database does not stop the app: pages show the error instead.
  */
-export async function startApp(root, { storage = globalThis.localStorage, databaseOptions = {}, win = globalThis.window } = {}) {
+export async function startApp(
+  root,
+  {
+    storage = globalThis.localStorage,
+    databaseOptions = {},
+    win = globalThis.window,
+    // Only a production build saves the app for offline use (see src/app/pwa.js).
+    pwa = createPwa({ win, nav: win?.navigator, baseUrl: import.meta.env.BASE_URL, enabled: import.meta.env.PROD === true }),
+  } = {},
+) {
+  // Started first and not waited for: the install prompt can arrive at any time, and the database may take a moment.
+  void pwa.start();
   const loaded = loadPreferences(storage);
   const state = {
     preferences: loaded.preferences,
@@ -71,6 +83,8 @@ export async function startApp(root, { storage = globalThis.localStorage, databa
     get warnings() {
       return state.warnings;
     },
+    /** Installing the app and offline use (src/app/pwa.js). */
+    pwa,
     /** Re-renders the current page, optionally with a notice. Used after data changes. */
     refresh(notice = null) {
       state.notice = notice;
