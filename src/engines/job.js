@@ -8,6 +8,7 @@ import { parseCsv, toCsv } from '../utils/csv.js';
 export const DEFAULT_SHEET = Object.freeze({ length: '2440', width: '1220' });
 export const DEFAULT_KERF = '3';
 export const DEFAULT_MARGIN = '10';
+export const DEFAULT_MIN_REMNANT = '100';
 
 export function emptyPart() {
   return { label: '', length: '', width: '', quantity: '1', rotate: true };
@@ -19,7 +20,9 @@ export function defaultDraft() {
     sheet: { ...DEFAULT_SHEET },
     kerf: DEFAULT_KERF,
     margin: DEFAULT_MARGIN,
-    algorithm: 'auto',
+    algorithm: 'optimal',
+    startCorner: 'top-left',
+    minRemnant: DEFAULT_MIN_REMNANT,
     allowRotation: true,
     maxSheets: '',
     parts: [emptyPart()],
@@ -58,6 +61,7 @@ export function draftToInput(draft) {
   const width = number(draft.sheet?.width, 'sheetWidth');
   const kerf = number(draft.kerf, 'kerf', { allowZero: true });
   const margin = number(draft.margin, 'margin', { allowZero: true });
+  const minRemnant = number(draft.minRemnant ?? DEFAULT_MIN_REMNANT, 'minRemnant', { allowZero: true });
   let maxSheets = number(draft.maxSheets, 'maxSheets', { optional: true });
   if (maxSheets !== null && !Number.isInteger(maxSheets)) {
     errors.push({ field: 'maxSheets', code: 'INTEGER' });
@@ -86,7 +90,9 @@ export function draftToInput(draft) {
       sheet: { length, width },
       kerf,
       margin,
-      algorithm: draft.algorithm ?? 'auto',
+      algorithm: draft.algorithm ?? 'optimal',
+      startCorner: draft.startCorner ?? 'top-left',
+      minRemnant,
       allowRotation: draft.allowRotation !== false,
       maxSheets,
       parts,
@@ -102,6 +108,8 @@ export function inputToDraft(input, name = '') {
     kerf: String(input.kerf ?? 0),
     margin: String(input.margin ?? 0),
     algorithm: input.algorithm ?? 'auto',
+    startCorner: input.startCorner ?? 'top-left',
+    minRemnant: String(input.minRemnant ?? DEFAULT_MIN_REMNANT),
     allowRotation: input.allowRotation !== false,
     maxSheets: input.maxSheets ? String(input.maxSheets) : '',
     parts: input.parts.map((part) => ({

@@ -125,6 +125,27 @@ describe('draftToInput', () => {
     expect(result.errors).toContainEqual(expect.objectContaining({ field, code }));
   });
 
+  it('starts with the optimal method, the first part in the top-left corner and leftovers of 100 mm kept', () => {
+    const fresh = defaultDraft();
+    expect(fresh).toMatchObject({ algorithm: 'optimal', startCorner: 'top-left', minRemnant: '100' });
+    expect(draftToInput(draft()).input).toMatchObject({ algorithm: 'optimal', startCorner: 'top-left', minRemnant: 100 });
+  });
+
+  it('carries the method, the starting corner and the smallest leftover into the request', () => {
+    const d = { ...draft(), algorithm: 'by-width', startCorner: 'bottom-right', minRemnant: '٢٥٠' };
+    expect(draftToInput(d).input).toMatchObject({ algorithm: 'by-width', startCorner: 'bottom-right', minRemnant: 250 });
+  });
+
+  it('reports a smallest leftover that is not a number', () => {
+    const d = { ...draft(), minRemnant: '-3' };
+    expect(draftToInput(d).errors).toContainEqual(expect.objectContaining({ field: 'minRemnant', code: 'NON_NEGATIVE' }));
+  });
+
+  it('opens an older saved layout that has no corner or leftover setting', () => {
+    const old = { sheet: { length: 2440, width: 1220 }, kerf: 3, margin: 10, algorithm: 'auto', parts: [{ id: 'P1', label: 'x', length: 500, width: 300, quantity: 1 }] };
+    expect(inputToDraft(old)).toMatchObject({ algorithm: 'auto', startCorner: 'top-left', minRemnant: '100' });
+  });
+
   it('requires at least one part', () => {
     const result = draftToInput(defaultDraft());
     expect(result.ok).toBe(false);

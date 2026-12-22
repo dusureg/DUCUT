@@ -10,17 +10,37 @@
  *    The engine packs parts that are `kerf` larger into a usable area that is `kerf` larger, so the last
  *    part against an edge does not waste a kerf. Placements are stored with the real part size.
  *
- * Algorithms (all deterministic, no randomness):
- *  - maxrects-bssf / maxrects-baf : MaxRects with Best Short Side Fit or Best Area Fit (free-form layouts).
- *  - guillotine-sas / guillotine-las : guillotine packing, every cut runs edge to edge, so a panel saw can make it.
- *  - auto : runs every algorithm with every sort order and keeps the best result.
+ * The three cutting methods a person chooses between:
+ *  - by-length : strip cutting. The sheet is cut into strips that run along its length and lie one above the other;
+ *                each strip is then cut across into parts. The first cuts run along the length.
+ *  - by-width  : the same turned a quarter: strips run along the width and lie side by side. The first cuts run along the width.
+ *  - optimal   : every layout a panel saw can cut (both strip directions and both guillotine rules, each with several
+ *                part orders and strip choices) is built, and the one that needs the fewest sheets is kept. It is the best
+ *                of everything tried, not a proof that no better layout exists; `stats.lowerBoundSheets` shows how far
+ *                it is from the area limit.
  *
- * "Best" means: fewest unplaced pieces, then fewest sheets, then the least-used last sheet
- * (which leaves the largest reusable remainder).
+ * Other algorithms (all deterministic, no randomness):
+ *  - maxrects-bssf / maxrects-baf : MaxRects with Best Short Side Fit or Best Area Fit (free-form layouts, for a CNC router;
+ *    a panel saw may not be able to cut them).
+ *  - guillotine-sas / guillotine-las : guillotine packing, every cut runs edge to edge, so a panel saw can make it.
+ *  - auto : everything above, including the free-form layouts, and keeps the best result.
+ *
+ * "Best" means: fewest unplaced pieces, then fewest sheets, then the least-used last sheet (which leaves the largest
+ * reusable remainder), then a layout a panel saw can cut, then the shortest total cut length.
+ *
+ * Every result also says how it is cut: see cuts.js for the number and length of cuts and the leftover rectangles.
  */
 
-export const ALGORITHMS = Object.freeze(['auto', 'maxrects-bssf', 'maxrects-baf', 'guillotine-sas', 'guillotine-las']);
+import { analyseSheet } from './cuts.js';
+
+export const ALGORITHMS = Object.freeze(['optimal', 'by-length', 'by-width', 'auto', 'maxrects-bssf', 'maxrects-baf', 'guillotine-sas', 'guillotine-las']);
 export const SORT_ORDERS = Object.freeze(['area', 'long-side', 'short-side', 'perimeter']);
+/** The part orders strip cutting tries. `across` puts the parts that make the thickest strips first. */
+export const STRIP_SORT_ORDERS = Object.freeze(['across', 'area', 'long-side', 'perimeter']);
+/** The corner the first part goes in. The layout is the same pattern mirrored, so the numbers do not change. */
+export const START_CORNERS = Object.freeze(['top-left', 'top-right', 'bottom-left', 'bottom-right']);
+/** A leftover rectangle whose shorter side is at least this long (mm) is listed as reusable. */
+export const DEFAULT_MIN_REMNANT_MM = 100;
 
 export const MAX_PIECES = 5000;
 export const MAX_QUANTITY = 10000;
@@ -72,6 +92,12 @@ export function validateInput(input) {
   const allowRotation = input.allowRotation ?? true;
   if (typeof allowRotation !== 'boolean') fail('allowRotation', 'BOOLEAN');
 
+  const startCorner = input.startCorner ?? 'top-left';
+  if (!START_CORNERS.includes(startCorner)) fail('startCorner', 'UNKNOWN_START_CORNER');
+
+  const minRemnant = input.minRemnant ?? DEFAULT_MIN_REMNANT_MM;
+  if (typeof minRemnant !== 'number' || !Number.isFinite(minRemnant) || minRemnant < 0) fail('minRemnant', 'NON_NEGATIVE_NUMBER');
+
   const parts = [];
   if (!Array.isArray(input.parts) || input.parts.length === 0) {
     fail('parts', 'NO_PARTS');
@@ -118,6 +144,8 @@ export function validateInput(input) {
       algorithm,
       allowRotation,
       maxSheets,
+      startCorner,
+      minRemnant,
       parts,
     },
   };
@@ -261,6 +289,78 @@ class GuillotineBin {
   }
 }
 
+/* ---------- strip cutting ---------- */
+
+/** The direction the first cuts run in, for the two strip methods. */
+const STRIP_DIRECTION = Object.freeze({ 'by-length': 'length', 'by-width': 'width' });
+
+/**
+ * One sheet cut in strips.
+ *  - by-length: strips run along the sheet length and lie one above the other, so the first cuts run along the length.
+ *  - by-width: strips run along the sheet width and lie side by side, so the first cuts run along the width.
+ * A strip is as thick as the first part put into it. A later part may share the strip when it is not thicker, which is why
+ * parts of the same width end up together with no waste beside them. Every part is then cut out of its strip by cuts that
+ * run edge to edge, so the layout can be made on a panel saw.
+ *
+ * Two choices change the result, and the packer tries both of each and keeps the best layout:
+ *  - fit 'first' puts a part into the first strip that has room, 'best' into the strip where it wastes the least beside it;
+ *  - turn 'short' lays a turnable part with its shorter side across the strip (thin strips), 'long' with its longer side.
+ */
+class StripBin {
+  constructor(width, height, direction, variant) {
+    this.lengthwise = direction === 'length'; // strips run along x
+    this.alongSize = this.lengthwise ? width : height;
+    this.acrossSize = this.lengthwise ? height : width;
+    this.variant = variant;
+    this.strips = []; // { offset, across, used }
+    this.usedAcross = 0;
+    this.openAlong = 0; // the most room left along any strip, to turn parts away quickly once the sheet is full
+  }
+
+  tryPlace(item) {
+    const options = orientations(item).map((o) => ({ rotated: o.rotated, along: this.lengthwise ? o.w : o.h, across: this.lengthwise ? o.h : o.w }));
+    const freeAcross = this.acrossSize - this.usedAcross;
+    const canOpenStrip = options.some((o) => o.across <= freeAcross + EPS && o.along <= this.alongSize + EPS);
+    if (!canOpenStrip && !options.some((o) => o.along <= this.openAlong + EPS)) return null;
+
+    let best = null;
+    this.strips.forEach((strip, index) => {
+      for (const o of options) {
+        if (o.across > strip.across + EPS || o.along > this.alongSize - strip.used + EPS) continue;
+        const wasteBeside = strip.across - o.across;
+        const roomLeft = this.alongSize - strip.used - o.along;
+        const rank = this.variant.fit === 'first' ? [index, wasteBeside, roomLeft] : [wasteBeside, roomLeft, index];
+        if (best === null || lexicographicallyLess(rank, best.rank)) best = { strip, o, rank };
+      }
+    });
+    if (best !== null) return this.#put(best.strip, best.o);
+
+    const candidates = options.filter((o) => o.across <= freeAcross + EPS && o.along <= this.alongSize + EPS);
+    if (candidates.length === 0) return null;
+    candidates.sort((a, b) => (this.variant.turn === 'long' ? b.across - a.across : a.across - b.across) || b.along - a.along);
+    const o = candidates[0];
+    const strip = { offset: this.usedAcross, across: o.across, used: 0 };
+    this.strips.push(strip);
+    this.usedAcross += o.across;
+    return this.#put(strip, o);
+  }
+
+  #put(strip, o) {
+    const at = strip.used;
+    strip.used += o.along;
+    this.openAlong = this.strips.reduce((most, entry) => Math.max(most, this.alongSize - entry.used), 0);
+    return this.lengthwise ? { x: at, y: strip.offset, rotated: o.rotated } : { x: strip.offset, y: at, rotated: o.rotated };
+  }
+}
+
+function lexicographicallyLess(a, b) {
+  for (let i = 0; i < a.length; i += 1) {
+    if (a[i] < b[i] - EPS) return true;
+    if (a[i] > b[i] + EPS) return false;
+  }
+  return false;
+}
+
 /* ---------- the packer ---------- */
 
 const SORTERS = {
@@ -270,12 +370,58 @@ const SORTERS = {
   perimeter: (a, b) => b.w2 + b.h2 - (a.w2 + a.h2),
 };
 
+/** Thickest strip first. A part that cannot be turned has one fixed thickness; a turnable one has its short or its long side. */
+function stripSorter(direction, turn) {
+  const lengthwise = direction === 'length';
+  const dimensions = (item) => {
+    if (!item.canRotate || Math.abs(item.w2 - item.h2) <= EPS) return lengthwise ? { across: item.h2, along: item.w2 } : { across: item.w2, along: item.h2 };
+    const short = Math.min(item.w2, item.h2);
+    const long = Math.max(item.w2, item.h2);
+    return turn === 'long' ? { across: long, along: short } : { across: short, along: long };
+  };
+  return (a, b) => {
+    const first = dimensions(a);
+    const second = dimensions(b);
+    return second.across - first.across || second.along - first.along;
+  };
+}
+
 const BIN_FACTORIES = {
   'maxrects-bssf': (w, h) => new MaxRectsBin(w, h, 'bssf'),
   'maxrects-baf': (w, h) => new MaxRectsBin(w, h, 'baf'),
   'guillotine-sas': (w, h) => new GuillotineBin(w, h, 'sas'),
   'guillotine-las': (w, h) => new GuillotineBin(w, h, 'las'),
+  'by-length': (w, h, variant) => new StripBin(w, h, 'length', variant),
+  'by-width': (w, h, variant) => new StripBin(w, h, 'width', variant),
 };
+
+/**
+ * Which concrete algorithms a request runs. `optimal` is every layout a panel saw can cut; `auto` adds the free-form ones.
+ * The order matters only for ties: the first layout found wins, so the free-form ones come first in `auto` as they always did.
+ */
+const ALGORITHM_GROUPS = {
+  optimal: ['guillotine-sas', 'guillotine-las', 'by-length', 'by-width'],
+  auto: ['maxrects-bssf', 'maxrects-baf', 'guillotine-sas', 'guillotine-las', 'by-length', 'by-width'],
+};
+
+/**
+ * Every way one algorithm is run. A single free-form or guillotine algorithm picked on its own runs once, in area order,
+ * as it always has. The strip methods and the groups try every part order, and a strip method also tries every choice
+ * of strip, because "cut by length" should mean the best strip layout, not the first one found.
+ */
+function configurationsFor(algorithm, items, thorough) {
+  if (STRIP_DIRECTION[algorithm]) {
+    const canTurn = items.some((item) => item.canRotate && Math.abs(item.w2 - item.h2) > EPS);
+    const configurations = [];
+    for (const sortOrder of STRIP_SORT_ORDERS) {
+      for (const turn of canTurn ? ['short', 'long'] : ['short']) {
+        for (const fit of ['first', 'best']) configurations.push({ algorithm, sortOrder, variant: { turn, fit } });
+      }
+    }
+    return configurations;
+  }
+  return (thorough ? SORT_ORDERS : ['area']).map((sortOrder) => ({ algorithm, sortOrder, variant: null }));
+}
 
 function expandItems(request) {
   const items = [];
@@ -295,8 +441,10 @@ function expandItems(request) {
   return items;
 }
 
-function runConfiguration(request, items, algorithm, sortOrder, binWidth, binHeight) {
-  const sorted = [...items].sort((a, b) => SORTERS[sortOrder](a, b) || a.order - b.order);
+function runConfiguration(request, items, configuration, binWidth, binHeight) {
+  const { algorithm, sortOrder, variant } = configuration;
+  const comparator = STRIP_DIRECTION[algorithm] && sortOrder === 'across' ? stripSorter(STRIP_DIRECTION[algorithm], variant.turn) : SORTERS[sortOrder];
+  const sorted = [...items].sort((a, b) => comparator(a, b) || a.order - b.order);
   const bins = [];
   const placed = [];
   const unplaced = [];
@@ -313,7 +461,7 @@ function runConfiguration(request, items, algorithm, sortOrder, binWidth, binHei
         unplaced.push({ item, reason: 'NO_SHEETS_LEFT' });
         continue;
       }
-      const bin = BIN_FACTORIES[algorithm](binWidth, binHeight);
+      const bin = BIN_FACTORIES[algorithm](binWidth, binHeight, variant);
       position = bin.tryPlace(item);
       if (position === null) {
         // Cannot happen after the fit check; kept as a guard so a bug cannot silently drop a part.
@@ -325,11 +473,12 @@ function runConfiguration(request, items, algorithm, sortOrder, binWidth, binHei
     }
     placed.push({ item, sheetIndex, position });
   }
-  return { algorithm, sortOrder, sheetCount: bins.length, placed, unplaced };
+  return { algorithm, sortOrder, variant, sheetCount: bins.length, placed, unplaced };
 }
 
-function buildResult(request, run, configurationsTried) {
-  const { sheet, margin } = request;
+/** The sheets with their parts at their final places: inside the trimmed edge, mirrored when the first part starts in another corner. */
+function layoutSheets(request, run) {
+  const { sheet, margin, startCorner } = request;
   const sheetArea = sheet.length * sheet.width;
   const sheets = Array.from({ length: run.sheetCount }, (_, index) => ({
     index: index + 1,
@@ -339,31 +488,93 @@ function buildResult(request, run, configurationsTried) {
     usedArea: 0,
     utilization: 0,
   }));
+  const mirrorX = startCorner.endsWith('right');
+  const mirrorY = startCorner.startsWith('bottom');
 
-  const ordered = [...run.placed].sort(
-    (a, b) =>
-      a.sheetIndex - b.sheetIndex ||
-      a.position.y - b.position.y ||
-      a.position.x - b.position.x ||
-      a.item.order - b.item.order,
-  );
-  for (const { item, sheetIndex, position } of ordered) {
+  const placements = run.placed.map(({ item, sheetIndex, position }) => {
     const { part } = item;
     const w = position.rotated ? part.width : part.length;
     const h = position.rotated ? part.length : part.width;
-    sheets[sheetIndex].placements.push({
-      partId: part.id,
-      label: part.label,
-      instance: item.instance,
-      x: margin + position.x,
-      y: margin + position.y,
-      w,
-      h,
-      rotated: position.rotated,
-    });
-    sheets[sheetIndex].usedArea += w * h;
+    let x = margin + position.x;
+    let y = margin + position.y;
+    if (mirrorX) x = sheet.length - x - w;
+    if (mirrorY) y = sheet.width - y - h;
+    return { sheetIndex, order: item.order, placement: { partId: part.id, label: part.label, instance: item.instance, x, y, w, h, rotated: position.rotated } };
+  });
+  placements.sort((a, b) => a.sheetIndex - b.sheetIndex || a.placement.y - b.placement.y || a.placement.x - b.placement.x || a.order - b.order);
+  for (const { sheetIndex, placement } of placements) {
+    sheets[sheetIndex].placements.push(placement);
+    sheets[sheetIndex].usedArea += placement.w * placement.h;
   }
   for (const entry of sheets) entry.utilization = entry.usedArea / sheetArea;
+  return sheets;
+}
+
+/** Which way the first cuts run when the method fixes it; otherwise the way with the shorter total cut is used. */
+const firstCutOf = (algorithm) => STRIP_DIRECTION[algorithm] ?? 'auto';
+
+function analyseSheets(request, algorithm, sheets) {
+  return sheets.map((entry) =>
+    analyseSheet(entry.placements, {
+      length: request.sheet.length,
+      width: request.sheet.width,
+      margin: request.margin,
+      kerf: request.kerf,
+      minRemnant: request.minRemnant,
+      first: firstCutOf(algorithm),
+    }),
+  );
+}
+
+const sheetWithCuts = (entry, analysis) => ({
+  ...entry,
+  cuts: { edgeToEdge: analysis.edgeToEdge, count: analysis.count, length: analysis.length, first: analysis.first },
+  remnants: analysis.remnants,
+});
+
+/** Totals over all sheets. Without a cut list (a free-form layout) the cut and leftover figures are null, never guessed. */
+function cutStats(request, sheets) {
+  const edgeToEdge = sheets.every((entry) => entry.cuts.edgeToEdge);
+  if (!edgeToEdge) return { edgeToEdge: false, cutCount: null, cutLength: null, remnantCount: null, remnantArea: null, scrapArea: null };
+  let cutCount = 0;
+  let cutLength = 0;
+  let remnantCount = 0;
+  let remnantArea = 0;
+  let placedArea = 0;
+  for (const entry of sheets) {
+    cutCount += entry.cuts.count;
+    cutLength += entry.cuts.length;
+    placedArea += entry.usedArea;
+    for (const remnant of entry.remnants) {
+      if (!remnant.reusable) continue;
+      remnantCount += 1;
+      remnantArea += remnant.area;
+    }
+  }
+  const totalSheetArea = sheets.length * request.sheet.length * request.sheet.width;
+  return {
+    edgeToEdge: true,
+    cutCount,
+    cutLength: Math.round(cutLength * 1e6) / 1e6,
+    remnantCount,
+    remnantArea,
+    scrapArea: Math.max(0, totalSheetArea - placedArea - remnantArea),
+  };
+}
+
+/** The layout of a run with its cut analysis, worked out once. */
+function layoutOf(request, run) {
+  if (!run.layout) {
+    const sheets = layoutSheets(request, run);
+    const analyses = analyseSheets(request, run.algorithm, sheets);
+    run.layout = sheets.map((entry, index) => sheetWithCuts(entry, analyses[index]));
+  }
+  return run.layout;
+}
+
+function buildResult(request, run, configurationsTried) {
+  const { sheet, margin } = request;
+  const sheets = layoutOf(request, run);
 
   const unplaced = run.unplaced
     .map(({ item, reason }) => ({
@@ -379,10 +590,12 @@ function buildResult(request, run, configurationsTried) {
   const placedArea = sheets.reduce((sum, entry) => sum + entry.usedArea, 0);
   const requestedArea = request.parts.reduce((sum, part) => sum + part.length * part.width * part.quantity, 0);
   const usableArea = (sheet.length - 2 * margin) * (sheet.width - 2 * margin);
-  const totalSheetArea = sheets.length * sheetArea;
+  const totalSheetArea = sheets.length * sheet.length * sheet.width;
   return {
     algorithm: run.algorithm,
+    requestedAlgorithm: request.algorithm,
     sortOrder: run.sortOrder,
+    variant: run.variant,
     configurationsTried,
     sheets,
     unplaced,
@@ -394,26 +607,56 @@ function buildResult(request, run, configurationsTried) {
       placedArea,
       requestedArea,
       totalSheetArea,
+      // Everything the parts do not cover, leftover pieces included. `remnantArea` and `scrapArea` split it.
       wasteArea: totalSheetArea - placedArea,
       utilization: totalSheetArea > 0 ? placedArea / totalSheetArea : 0,
       // Even a perfect packing cannot use fewer sheets than this (ignores kerf and shape).
       lowerBoundSheets: Math.ceil(requestedArea / usableArea - 1e-9),
+      ...cutStats(request, sheets),
     },
   };
 }
 
-function compareRuns(a, b) {
-  if (a.unplaced.length !== b.unplaced.length) return a.unplaced.length - b.unplaced.length;
-  if (a.sheetCount !== b.sheetCount) return a.sheetCount - b.sheetCount;
-  const lastUsed = (run) => {
-    if (run.sheetCount === 0) return 0;
-    let area = 0;
-    for (const { item, sheetIndex } of run.placed) {
-      if (sheetIndex === run.sheetCount - 1) area += item.part.length * item.part.width;
-    }
-    return area;
-  };
-  return lastUsed(a) - lastUsed(b);
+/** Cut analysis for a result that was saved before cuts were worked out. The parts stay exactly where they are. */
+export function withCutAnalysis(input, result) {
+  const checked = validateInput(input);
+  if (!checked.valid) throw new PackingError('The packing request is invalid.', 'INVALID_INPUT', checked.errors);
+  const request = checked.value;
+  const analyses = analyseSheets(request, result.algorithm, result.sheets);
+  const sheets = result.sheets.map((entry, index) => sheetWithCuts(entry, analyses[index]));
+  return { ...result, sheets, stats: { ...result.stats, ...cutStats(request, sheets) } };
+}
+
+/** Whether a panel saw can cut the layout, and how long its cuts are: the last tie-breakers between layouts that use equal sheets. */
+function cutMetric(request, run) {
+  const sheets = layoutOf(request, run);
+  const cuttable = sheets.every((entry) => entry.cuts.edgeToEdge);
+  return { cuttable, length: cuttable ? sheets.reduce((sum, entry) => sum + entry.cuts.length, 0) : Infinity };
+}
+
+/**
+ * Orders two layouts, best first: fewer unplaced pieces, then fewer sheets, then a less-used last sheet (which leaves the
+ * bigger leftover), then a layout a panel saw can cut, then the shorter total cut. `cut()` gives `{cuttable, length}` and
+ * is only called when everything before it ties, because working out the cuts is the costly part.
+ * @returns a negative number when `a` is the better layout, a positive one when `b` is, 0 for a tie
+ */
+export function compareLayouts(a, b) {
+  if (a.unplaced !== b.unplaced) return a.unplaced - b.unplaced;
+  if (a.sheets !== b.sheets) return a.sheets - b.sheets;
+  if (Math.abs(a.lastUsed - b.lastUsed) > EPS) return a.lastUsed - b.lastUsed;
+  const first = a.cut();
+  const second = b.cut();
+  if (first.cuttable !== second.cuttable) return first.cuttable ? -1 : 1;
+  if (!first.cuttable) return 0;
+  return Math.abs(first.length - second.length) > EPS ? first.length - second.length : 0;
+}
+
+function summaryOf(request, run) {
+  let lastUsed = 0;
+  for (const { item, sheetIndex } of run.placed) {
+    if (sheetIndex === run.sheetCount - 1) lastUsed += item.part.length * item.part.width;
+  }
+  return { unplaced: run.unplaced.length, sheets: run.sheetCount, lastUsed, cut: () => cutMetric(request, run) };
 }
 
 /**
@@ -443,17 +686,17 @@ export function packSheets(input) {
     }
   }
 
-  const algorithms = request.algorithm === 'auto' ? Object.keys(BIN_FACTORIES) : [request.algorithm];
-  const sortOrders = request.algorithm === 'auto' ? SORT_ORDERS : ['area'];
+  const group = ALGORITHM_GROUPS[request.algorithm];
+  const algorithms = group ?? [request.algorithm];
 
   let best = null;
   let tried = 0;
   for (const algorithm of algorithms) {
-    for (const sortOrder of sortOrders) {
-      const run = runConfiguration(request, items, algorithm, sortOrder, binWidth, binHeight);
+    for (const configuration of configurationsFor(algorithm, items, group !== undefined)) {
+      const run = runConfiguration(request, items, configuration, binWidth, binHeight);
       run.unplaced.push(...rejected);
       tried += 1;
-      if (best === null || compareRuns(run, best) < 0) best = run;
+      if (best === null || compareLayouts(summaryOf(request, run), summaryOf(request, best)) < 0) best = run;
     }
   }
   return buildResult(request, best, tried);
