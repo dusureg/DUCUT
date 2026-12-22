@@ -29,16 +29,21 @@ function startsInsideSideScroller(target, boundary) {
  *
  * `render(el, ctx, controller)` gets a controller with `select(tabId)`, so a tab can send the person to another one
  * (opening a saved calculation takes them to the calculator tab). An unknown id is a mistake in the page and throws.
+ * The same controller is returned to the page, which uses it to move the person after something happened outside the tabs.
  *
- * @param {{ id: string, title: string, note?: string, tabs: { id: string, title: string, render: (el: HTMLElement, ctx: object, controller: { select: (tabId: string) => void }) => void }[] }} spec
+ * The page opens on the tab the person used last. `initial` names the tab to open instead, for a page that knows better
+ * (a cutting job sent from the parts page opens on the parameters, whatever tab was open before).
+ *
+ * @param {{ id: string, title: string, note?: string, initial?: string, tabs: { id: string, title: string, render: (el: HTMLElement, ctx: object, controller: { select: (tabId: string) => void }) => void }[] }} spec
+ * @returns {{ select: (tabId: string) => void }}
  */
-export function renderTabs(outlet, ctx, { id, title, note = null, tabs }) {
+export function renderTabs(outlet, ctx, { id, title, note = null, initial = null, tabs }) {
   const doc = outlet.ownerDocument;
   const direction = () => (doc.documentElement.dir === 'rtl' ? 'rtl' : 'ltr');
   const many = tabs.length > 1;
   const domId = (part) => `tabs-${id}-${part}`;
 
-  let index = Math.max(0, tabs.findIndex((tab) => tab.id === remembered.get(id)));
+  let index = Math.max(0, tabs.findIndex((tab) => tab.id === (initial ?? remembered.get(id))));
 
   const controller = {
     select(tabId) {
@@ -161,4 +166,5 @@ export function renderTabs(outlet, ctx, { id, title, note = null, tabs }) {
     }
     doc.fonts?.ready?.then(placeLaser);
   }
+  return controller;
 }

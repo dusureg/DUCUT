@@ -703,8 +703,31 @@ export function packSheets(input) {
 }
 
 /**
+ * The checks on the leftover rectangles of one sheet: each inside the usable area, none on a part or on another leftover,
+ * the area equal to width times height, and "reusable" meaning exactly that the smaller side reaches the limit. The leftovers
+ * are drawn and counted as new material, so a wrong one must never reach the page.
+ */
+function checkRemnants(entry, request, problems) {
+  const { sheet, margin, minRemnant } = request;
+  const overlap = (a, b) => a.x < b.x + b.w - EPS && b.x < a.x + a.w - EPS && a.y < b.y + b.h - EPS && b.y < a.y + a.h - EPS;
+  entry.remnants.forEach((remnant, index) => {
+    const where = { sheet: entry.index, remnant: index };
+    if (remnant.x < margin - EPS || remnant.y < margin - EPS || remnant.x + remnant.w > sheet.length - margin + EPS || remnant.y + remnant.h > sheet.width - margin + EPS) {
+      problems.push({ code: 'REMNANT_OUT_OF_BOUNDS', ...where });
+    }
+    if (entry.placements.some((placement) => overlap(remnant, placement))) problems.push({ code: 'REMNANT_ON_PART', ...where });
+    for (let other = index + 1; other < entry.remnants.length; other += 1) {
+      if (overlap(remnant, entry.remnants[other])) problems.push({ code: 'REMNANT_OVERLAP', ...where, other });
+    }
+    if (Math.abs(remnant.area - remnant.w * remnant.h) > 1e-6 * Math.max(1, remnant.area)) problems.push({ code: 'REMNANT_AREA', ...where });
+    if (remnant.reusable !== Math.min(remnant.w, remnant.h) >= minRemnant - EPS) problems.push({ code: 'REMNANT_FLAG', ...where });
+  });
+}
+
+/**
  * Independent check of a result against its request. Returns a list of problems; an empty list means the
  * layout is valid: every piece is accounted for, inside the usable area, and separated by at least the kerf.
+ * When the result carries its cut analysis, the leftovers and the totals built from them are checked too.
  */
 export function validateLayout(input, result) {
   const checked = validateInput(input);
@@ -774,6 +797,34 @@ export function validateLayout(input, result) {
   }
   if (request.maxSheets !== null && result.sheets.length > request.maxSheets) {
     problems.push({ code: 'TOO_MANY_SHEETS' });
+  }
+
+  for (const entry of result.sheets) {
+    if (Array.isArray(entry.remnants)) checkRemnants(entry, request, problems);
+  }
+  if (result.stats?.edgeToEdge === true) {
+    const complete = result.sheets.every((entry) => entry.cuts?.edgeToEdge === true && Array.isArray(entry.remnants));
+    if (!complete) {
+      problems.push({ code: 'CUTS_MISSING' });
+    } else {
+      const reusable = result.sheets.flatMap((entry) => entry.remnants.filter((remnant) => remnant.reusable));
+      const remnantArea = reusable.reduce((sum, remnant) => sum + remnant.area, 0);
+      const cutLength = result.sheets.reduce((sum, entry) => sum + entry.cuts.length, 0);
+      const cutCount = result.sheets.reduce((sum, entry) => sum + entry.cuts.count, 0);
+      const placedArea = result.sheets.reduce((sum, entry) => sum + entry.usedArea, 0);
+      const totalSheetArea = result.sheets.length * sheet.length * sheet.width;
+      const { stats } = result;
+      const differs = (a, b) => !(Math.abs(a - b) <= 1e-3);
+      if (
+        differs(stats.remnantArea, remnantArea) ||
+        stats.remnantCount !== reusable.length ||
+        differs(stats.cutLength, cutLength) ||
+        stats.cutCount !== cutCount ||
+        differs(stats.scrapArea, Math.max(0, totalSheetArea - placedArea - remnantArea))
+      ) {
+        problems.push({ code: 'STATS_MISMATCH' });
+      }
+    }
   }
   return problems;
 }

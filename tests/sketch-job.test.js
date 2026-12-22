@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { node, serialize, escapeXml, toSvgFile } from '../src/engines/svg.js';
 import { buildSheetSketch, planPartText, partOrderOf, PALETTE } from '../src/engines/layout-sketch.js';
 import { packSheets } from '../src/engines/packing.js';
-import { draftToInput, inputToDraft, defaultDraft, parsePartsText, placementsToCsv } from '../src/engines/job.js';
+import { draftToInput, inputToDraft, defaultDraft, parsePartsText, partTotals, placementsToCsv } from '../src/engines/job.js';
 import { parseCsv } from '../src/utils/csv.js';
 
 describe('svg serialisation', () => {
@@ -156,6 +156,38 @@ describe('draftToInput', () => {
     const first = draftToInput(draft()).input;
     const second = draftToInput(inputToDraft(first)).input;
     expect(second).toEqual(first);
+  });
+});
+
+describe('partTotals', () => {
+  const rows = (...parts) => ({ ...defaultDraft(), parts: parts.map(([label, length, width, quantity]) => ({ label, length, width, quantity, rotate: true })) });
+
+  it('adds up the parts and their area as the rows are typed', () => {
+    // 50 parts of 500 x 500: 12.5 m2
+    expect(partTotals(rows(['a', '500', '500', '50']))).toEqual({ count: 50, area: 12_500_000, skipped: 0 });
+    expect(partTotals(rows(['a', '600', '300', '6'], ['b', '2000', '800', '2']))).toEqual({ count: 8, area: 600 * 300 * 6 + 2000 * 800 * 2, skipped: 0 });
+  });
+
+  it('is zero for an empty table, and a blank row is not a skipped row', () => {
+    expect(partTotals(defaultDraft())).toEqual({ count: 0, area: 0, skipped: 0 });
+  });
+
+  it('does not count a row that is not complete, and says how many it left out', () => {
+    expect(partTotals(rows(['a', '500', '', '2'], ['b', '300', '200', '4']))).toEqual({ count: 4, area: 300 * 200 * 4, skipped: 1 });
+    expect(partTotals(rows(['a', 'abc', '200', '1'], ['b', '300', '200', '0'], ['c', '300', '200', '1.5'], ['d', '-5', '200', '1']))).toEqual({ count: 0, area: 0, skipped: 4 });
+  });
+
+  it('reads Arabic digits and a decimal comma like the calculation does', () => {
+    expect(partTotals(rows(['a', '٥٠٠', '٥٠٠', '٢']))).toEqual({ count: 2, area: 500_000, skipped: 0 });
+    expect(partTotals(rows(['a', '500,5', '200', '1']))).toEqual({ count: 1, area: 500.5 * 200, skipped: 0 });
+  });
+
+  it('agrees with the request that draftToInput builds for a complete table', () => {
+    const draft = rows(['a', '600', '300', '6'], ['b', '2000', '800', '2'], ['c', '450.5', '300', '3']);
+    const { input } = draftToInput(draft);
+    const expected = input.parts.reduce((sum, part) => sum + part.length * part.width * part.quantity, 0);
+    expect(partTotals(draft).area).toBeCloseTo(expected, 6);
+    expect(partTotals(draft).count).toBe(input.parts.reduce((sum, part) => sum + part.quantity, 0));
   });
 });
 

@@ -270,6 +270,82 @@ describe('validateLayout catches a broken result', () => {
   });
 });
 
+describe('validateLayout checks the leftovers and the totals built from them', () => {
+  const job = {
+    sheet: { length: 2440, width: 1220 },
+    kerf: 3,
+    margin: 10,
+    algorithm: 'by-width',
+    parts: [{ id: 'sq', label: 'Square', length: 500, width: 500, quantity: 12 }],
+  };
+  const fresh = () => JSON.parse(JSON.stringify(packSheets(job)));
+  const codes = (result) => validateLayout(job, result).map((problem) => problem.code);
+
+  it('accepts what the engine produces, with its leftovers', () => {
+    const result = fresh();
+    expect(result.sheets[0].remnants.length).toBeGreaterThan(0);
+    expect(codes(result)).toEqual([]);
+  });
+
+  it('detects a leftover that lies on a part', () => {
+    const result = fresh();
+    const [part] = result.sheets[0].placements;
+    result.sheets[0].remnants[0] = { x: part.x, y: part.y, w: 200, h: 200, area: 40000, reusable: true };
+    expect(codes(result)).toContain('REMNANT_ON_PART');
+  });
+
+  it('detects two leftovers on top of each other', () => {
+    const result = fresh();
+    result.sheets[0].remnants.push({ ...result.sheets[0].remnants[0] });
+    expect(codes(result)).toContain('REMNANT_OVERLAP');
+  });
+
+  it('detects a leftover that reaches into the trimmed edge', () => {
+    const result = fresh();
+    result.sheets[0].remnants[0].x = 0;
+    expect(codes(result)).toContain('REMNANT_OUT_OF_BOUNDS');
+  });
+
+  it('detects a leftover whose area does not match its size', () => {
+    const result = fresh();
+    result.sheets[0].remnants[0].area += 5000;
+    expect(codes(result)).toContain('REMNANT_AREA');
+  });
+
+  it('detects a leftover wrongly marked reusable, or wrongly marked not reusable', () => {
+    const wrongYes = fresh();
+    wrongYes.sheets[0].remnants[0] = { x: 2000, y: 1000, w: 90, h: 200, area: 18000, reusable: true };
+    expect(codes(wrongYes)).toContain('REMNANT_FLAG');
+    const wrongNo = fresh();
+    wrongNo.sheets[0].remnants[0].reusable = false;
+    expect(codes(wrongNo)).toContain('REMNANT_FLAG');
+  });
+
+  it('detects totals that do not add up from the sheets', () => {
+    for (const [key, delta] of [['remnantArea', 1000], ['cutLength', 5], ['cutCount', 1], ['remnantCount', 1], ['scrapArea', 1000]]) {
+      const result = fresh();
+      result.stats[key] += delta;
+      expect(codes(result), key).toContain('STATS_MISMATCH');
+    }
+  });
+
+  it('detects a result that claims edge-to-edge cuts but has no cut list on a sheet', () => {
+    const result = fresh();
+    delete result.sheets[0].cuts;
+    expect(codes(result)).toContain('CUTS_MISSING');
+  });
+
+  it('still accepts a result drawn before the cut analysis existed', () => {
+    const old = fresh();
+    for (const sheet of old.sheets) {
+      delete sheet.cuts;
+      delete sheet.remnants;
+    }
+    for (const key of ['edgeToEdge', 'cutCount', 'cutLength', 'remnantCount', 'remnantArea', 'scrapArea']) delete old.stats[key];
+    expect(codes(old)).toEqual([]);
+  });
+});
+
 /* ---------- the three cutting methods ---------- */
 
 // The example from the SketchCut screenshots: 50 parts of 500 x 500 on 2440 x 1220, blade 3, offset from the edge 10.

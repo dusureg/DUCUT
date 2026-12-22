@@ -32,6 +32,30 @@ export function defaultDraft() {
 export const isBlankPart = (part) => ['label', 'length', 'width'].every((key) => String(part[key] ?? '').trim() === '') && ['', '1'].includes(String(part.quantity ?? '').trim());
 
 /**
+ * The totals under the parts table, worked out while the person types. Only a complete row (a length, a width and a whole
+ * quantity above zero) is counted; `skipped` is the number of rows with something typed in them that cannot be counted
+ * yet, so the page can say that the total is not the whole list. The area is in square millimetres.
+ */
+export function partTotals(draft) {
+  let count = 0;
+  let area = 0;
+  let skipped = 0;
+  for (const part of draft.parts ?? []) {
+    if (isBlankPart(part)) continue;
+    const length = parseNumber(String(part.length ?? '').trim());
+    const width = parseNumber(String(part.width ?? '').trim());
+    const quantity = parseNumber(String(part.quantity ?? '').trim());
+    if (!(length > 0) || !(width > 0) || !Number.isInteger(quantity) || quantity < 1) {
+      skipped += 1;
+      continue;
+    }
+    count += quantity;
+    area += length * width * quantity;
+  }
+  return { count, area, skipped };
+}
+
+/**
  * Turns a draft into an engine request.
  * @returns {{ok: boolean, input: object|null, errors: {field: string, row?: number, code: string}[]}}
  *   codes: NUMBER (not a number), POSITIVE, NON_NEGATIVE, INTEGER, REQUIRED
