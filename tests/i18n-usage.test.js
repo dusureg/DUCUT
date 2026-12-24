@@ -57,7 +57,8 @@ describe('translations for computed keys', () => {
     const { QR_LEVELS } = await import('../src/engines/codes.js');
     const { GRAINS, EDGE_SIDES } = await import('../src/engines/parts.js');
     const { UNITS, UNIT_CATEGORIES } = await import('../src/engines/units.js');
-    const { ALGORITHMS, SORT_ORDERS, STRIP_SORT_ORDERS } = await import('../src/engines/packing.js');
+    const { ALGORITHMS, SORT_ORDERS, STRIP_SORT_ORDERS, START_CORNERS } = await import('../src/engines/packing.js');
+    const { METHODS } = await import('../src/modules/cutting-optimization/parameters.js');
     const { PRICE_UNITS } = await import('../src/engines/material-calc.js');
     const { LOG_METHODS } = await import('../src/engines/log-volume.js');
     const { TOOLS, ERROR_CODES, WARNING_CODES, HINT_CODES, LIMIT_CODES, STEP_IDS, FIGURE_IDS, SUMMARY_KINDS, INCOMPLETE_CODES } = await import('../src/services/calc-forms.js');
@@ -94,6 +95,9 @@ describe('translations for computed keys', () => {
       ...calculatorFamilies,
       'cut.algorithm.': ALGORITHMS,
       'cut.sort.': [...SORT_ORDERS, ...STRIP_SORT_ORDERS],
+      'cut.method.': METHODS,
+      'cut.methodHelp.': METHODS,
+      'cut.corner.': START_CORNERS,
       'lbl.template.': [...LABEL_TEMPLATES.map((template) => template.id), 'custom'],
       'lbl.codes.': CODE_MODES,
       'lbl.mode.': PRINT_MODES,

@@ -10,8 +10,19 @@
   min-width: 84px;
 }
 
-.parts-table td:nth-child(2) input {
+.parts-table td:nth-child(7) input {
   min-width: 140px;
+}
+
+.parts-table .times {
+  padding-inline: 0;
+  text-align: center;
+  color: var(--muted);
+}
+
+.parts-totals {
+  margin: 0;
+  font-weight: 700;
 }
 
 .paste-box {
@@ -81,4 +92,242 @@
 /* The labels exist in the page only while printing (see modules/identification/print.js). */
 #label-print {
   display: none;
+}
+
+/* --- Cutting methods ----------------------------------------------------------------------------------------------- */
+
+/*
+ * The three methods are large buttons at the top of the first tab. Each shows the pattern of cuts it makes on a dark plate like
+ * the readouts, with the cuts the saw makes first lit amber. The real control is a radio button hidden inside the label,
+ * so the arrow keys, the form and the screen reader work as they do for any group of radio buttons.
+ */
+.method-group {
+  display: grid;
+  gap: var(--gap);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.method {
+  position: relative;
+  display: block;
+  cursor: pointer;
+}
+
+.method-input {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  margin: 0;
+  opacity: 0;
+}
+
+.method-card {
+  position: relative;
+  display: grid;
+  align-content: start;
+  gap: 12px;
+  block-size: 100%;
+  padding: 12px;
+  border: 2px solid var(--line-strong);
+  border-radius: var(--radius);
+  background: var(--panel);
+  transition: border-color var(--fast) var(--ease), background-color var(--fast) var(--ease);
+}
+
+.method:hover .method-card {
+  border-color: var(--muted);
+}
+
+.method-input:checked + .method-card {
+  border-color: var(--accent-text);
+  background: var(--panel-2);
+  box-shadow: inset 0 0 0 1px var(--accent-text);
+}
+
+.method-input:focus-visible + .method-card {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.method-plate {
+  display: grid;
+  place-items: center;
+  padding: 10px;
+  background: var(--plate);
+  border: 1px solid var(--plate-line);
+  border-radius: var(--radius);
+}
+
+.method-icon {
+  display: block;
+  inline-size: 100%;
+  max-inline-size: 168px;
+  block-size: auto;
+}
+
+.mi-sheet {
+  fill: none;
+  stroke: var(--plate-label);
+  stroke-width: 1.6;
+}
+
+.mi-cut {
+  stroke: var(--plate-label);
+  stroke-width: 1.1;
+  opacity: 0.8;
+}
+
+.mi-first {
+  stroke: var(--readout);
+  stroke-width: 2.2;
+}
+
+.mi-star {
+  fill: var(--readout);
+}
+
+.method-text {
+  display: grid;
+  gap: 4px;
+}
+
+.method-name {
+  font-size: 1.25rem;
+  font-weight: 700;
+}
+
+.method-help {
+  color: var(--muted);
+  font-size: 0.9375rem;
+  line-height: 1.55;
+}
+
+.method-check {
+  position: absolute;
+  inset-block-start: 8px;
+  inset-inline-end: 8px;
+  display: none;
+  padding: 2px;
+  border-radius: 50%;
+  background: var(--plate);
+  color: var(--readout);
+  line-height: 0;
+}
+
+.method-input:checked + .method-card .method-check {
+  display: block;
+}
+
+/* Shown only on a phone, where the buttons carry just their names (see below). */
+.method-chosen-help {
+  display: none;
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.9375rem;
+  line-height: 1.55;
+}
+
+/* On a phone the three buttons stay in one row, so all three are in view together; the sentence of the chosen one is under them. */
+@media (max-width: 760px) {
+  .method-group {
+    gap: 8px;
+  }
+
+  .method-card {
+    gap: 8px;
+    padding: 8px;
+  }
+
+  .method-plate {
+    padding: 6px;
+  }
+
+  .method-name {
+    font-size: 1rem;
+    text-align: center;
+  }
+
+  .method-help {
+    display: none;
+  }
+
+  .method-check {
+    inset-block-start: 4px;
+    inset-inline-end: 4px;
+  }
+
+  .method-chosen-help:not(:empty) {
+    display: block;
+  }
+}
+
+/* The four corners of the sheet. The box is always left to right, because the corners are places on a sheet, not a reading direction. */
+.corner-picker {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px 12px;
+  min-block-size: 132px;
+  max-inline-size: 360px;
+  padding: 8px;
+  border: 2px solid var(--line-strong);
+  border-radius: var(--radius);
+  background: var(--field);
+}
+
+.corner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-block-size: 40px;
+  padding-inline: 6px;
+  cursor: pointer;
+}
+
+.corner-top-left,
+.corner-top-right {
+  align-self: start;
+}
+
+.corner-bottom-left,
+.corner-bottom-right {
+  align-self: end;
+}
+
+.corner-top-right,
+.corner-bottom-right {
+  justify-self: end;
+}
+
+.corner-top-left,
+.corner-bottom-left {
+  justify-self: start;
+}
+
+/* --- Cutting results ----------------------------------------------------------------------------------------------- */
+
+.results-table {
+  max-inline-size: 680px;
+}
+
+.results-table th[scope="row"] {
+  background: none;
+  border-bottom-color: var(--line);
+  color: var(--text);
+  font-size: 1rem;
+  font-weight: 500;
+}
+
+/* Five plates side by side: a figure such as 105.735 must leave room for its unit on the same line. */
+.results-plates .readout-value {
+  font-size: clamp(1.5rem, 1.05rem + 1vw, 2rem);
+}
+
+.results-table td {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.sheets {
+  display: grid;
+  gap: var(--gap);
 }

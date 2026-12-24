@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { node, serialize, escapeXml, toSvgFile } from '../src/engines/svg.js';
-import { buildSheetSketch, planPartText, partOrderOf, PALETTE } from '../src/engines/layout-sketch.js';
+import { buildSheetSketch, hatchPath, planPartText, partOrderOf, PALETTE } from '../src/engines/layout-sketch.js';
 import { packSheets } from '../src/engines/packing.js';
 import { draftToInput, inputToDraft, defaultDraft, parsePartsText, partTotals, placementsToCsv } from '../src/engines/job.js';
 import { parseCsv } from '../src/utils/csv.js';
@@ -78,6 +78,90 @@ describe('sheet sketch', () => {
     expect(tiny).toBeNull();
     const big = planPartText({ label: 'Big', w: 800, h: 500 }, { minFont: 12, maxFont: 40, format });
     expect(big).toMatchObject({ vertical: false, lines: 2 });
+  });
+});
+
+describe('leftovers on the sheet drawing', () => {
+  const job = {
+    sheet: { length: 2440, width: 1220 },
+    kerf: 3,
+    margin: 10,
+    algorithm: 'by-width',
+    parts: [{ id: 'sq', label: 'Square', length: 500, width: 500, quantity: 50 }],
+  };
+  const result = packSheets(job);
+  const first = result.sheets[0];
+  const svg = serialize(buildSheetSketch(first, { title: 'Sheet 1', margin: 10, partOrder: partOrderOf(result), format: (v) => String(Math.round(v)) }));
+
+  it('draws every leftover as a hatched path with its size, and adds no rectangles', () => {
+    // 408 x 1200 and four 500 x 194, as on the SketchCut Results screen
+    expect(first.remnants).toHaveLength(5);
+    expect(svg.match(/<rect /g)).toHaveLength(first.placements.length + 3);
+    expect(svg.match(/<title>leftover/g)).toHaveLength(5);
+    expect(svg).toContain('leftover — 408×1200 (reusable)');
+    expect(svg).toContain('leftover — 500×194 (reusable)');
+  });
+
+  it('writes the width on top and the height at the side, in red', () => {
+    expect(svg).toMatch(/fill="#c0201a"[^>]*>408</);
+    expect(svg).toMatch(/fill="#c0201a"[^>]*>1200</);
+    expect(svg).toMatch(/fill="#c0201a"[^>]*>194</);
+    expect(svg).toMatch(/transform="rotate\(-90 /);
+  });
+
+  it('never emits NaN or Infinity', () => {
+    expect(svg).not.toMatch(/NaN|Infinity|undefined/);
+  });
+
+  it('takes the words of the hover text from the page, so they can be translated', () => {
+    const arabic = serialize(buildSheetSketch(first, { leftoverTitle: 'باقي', reusableTitle: 'يصلح لإعادة الاستخدام', format: (v) => String(Math.round(v)) }));
+    expect(arabic).toContain('باقي — 408×1200 (يصلح لإعادة الاستخدام)');
+  });
+
+  it('draws a sheet without leftover data (a free layout or an old result) as before', () => {
+    const { remnants, ...plain } = first;
+    const bare = serialize(buildSheetSketch(plain, { margin: 10, partOrder: partOrderOf(result) }));
+    expect(bare).not.toContain('leftover');
+    expect(bare.match(/<rect /g)).toHaveLength(first.placements.length + 3);
+  });
+
+  it('leaves a leftover that is too small to keep without a size label', () => {
+    const tiny = { ...first, remnants: [{ x: 1000, y: 1000, w: 60, h: 50, area: 3000, reusable: false }] };
+    const out = serialize(buildSheetSketch(tiny, { format: (v) => String(Math.round(v)) }));
+    expect(out).toContain('<title>leftover — 60×50</title>');
+    expect(out).not.toContain('c0201a');
+  });
+});
+
+describe('hatchPath', () => {
+  const points = (path) => [...path.matchAll(/M([\d.]+) ([\d.]+)L([\d.]+) ([\d.]+)/g)].map((m) => m.slice(1).map(Number));
+
+  it('keeps every line inside the rectangle and at 45 degrees', () => {
+    const lines = points(hatchPath(100, 200, 300, 120, 25));
+    expect(lines.length).toBeGreaterThan(10);
+    for (const [x1, y1, x2, y2] of lines) {
+      for (const [x, y] of [[x1, y1], [x2, y2]]) {
+        expect(x).toBeGreaterThanOrEqual(100 - 0.01);
+        expect(x).toBeLessThanOrEqual(400 + 0.01);
+        expect(y).toBeGreaterThanOrEqual(200 - 0.01);
+        expect(y).toBeLessThanOrEqual(320 + 0.01);
+      }
+      expect(Math.abs(x2 - x1)).toBeCloseTo(Math.abs(y2 - y1), 1);
+      expect(x2).toBeGreaterThan(x1);
+      expect(y2).toBeLessThan(y1);
+    }
+  });
+
+  it('spaces the lines by the given distance along the sheet axis', () => {
+    const lines = points(hatchPath(0, 0, 1000, 1000, 50));
+    const sums = lines.map(([x1, y1]) => x1 + y1);
+    for (let i = 1; i < sums.length; i += 1) expect(sums[i] - sums[i - 1]).toBeCloseTo(50, 1);
+  });
+
+  it('draws nothing for an empty rectangle or a zero spacing', () => {
+    expect(hatchPath(0, 0, 0, 100, 10)).toBe('');
+    expect(hatchPath(0, 0, 100, -5, 10)).toBe('');
+    expect(hatchPath(0, 0, 100, 100, 0)).toBe('');
   });
 });
 

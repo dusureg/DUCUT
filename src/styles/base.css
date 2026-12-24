@@ -266,7 +266,10 @@ fieldset {
 
 /* --- Tables -------------------------------------------------------------------------------------------------------- */
 
+/* Positioned, so that a screen-reader-only label inside a table (which is absolutely placed) scrolls and is clipped with the
+   table. Left alone it is placed against the page, and on a phone it makes the whole page scroll sideways. */
 .table-wrap {
+  position: relative;
   overflow-x: auto;
 }
 

@@ -12,9 +12,28 @@ export const PALETTE = Object.freeze([
 const INK = '#1c1c1c';
 const SHEET_FILL = '#faf7f0';
 const TRIM_LINE = '#9a8f7a';
+const LEFTOVER_LINE = '#555555';
+const LEFTOVER_HATCH = '#8c8c8c';
+const SMALL_LEFTOVER_HATCH = '#c4c4c4';
+const LEFTOVER_SIZE = '#c0201a';
 
 const round = (value) => Math.round(value * 100) / 100;
 const defaultFormat = (value) => String(Math.round(value * 10) / 10);
+
+/**
+ * Diagonal lines ("/" direction, `spacing` apart) clipped to a rectangle, as the commands of one path. Drawn by hand instead
+ * of with a pattern fill, so the hatching needs no ids and looks the same in a browser, in a print and in an exported file.
+ */
+export function hatchPath(x, y, w, h, spacing) {
+  if (!(w > 0) || !(h > 0) || !(spacing > 0)) return '';
+  const segments = [];
+  for (let c = x + y + spacing; c < x + w + y + h; c += spacing) {
+    const x1 = Math.max(x, c - (y + h));
+    const x2 = Math.min(x + w, c - y);
+    segments.push(`M${round(x1)} ${round(c - x1)}L${round(x2)} ${round(c - x2)}`);
+  }
+  return segments.join('');
+}
 
 /** Largest font size (in mm) at which `lines` lines of `chars` characters fit a box. */
 function fit(boxW, boxH, chars, lines) {
@@ -51,11 +70,21 @@ export function planPartText(part, { minFont, maxFont, format }) {
 }
 
 /**
- * @param {object} sheet     one entry of result.sheets
- * @param {object} options   { title, margin, partOrder, format, turnedLabel, turnedTitle, grainLabel }
+ * @param {object} sheet     one entry of result.sheets. When it has `remnants` (a layout that can be cut edge to edge) the
+ *                           leftover rectangles are drawn hatched with their sizes in red, as SketchCut draws them.
+ * @param {object} options   { title, margin, partOrder, format, turnedLabel, turnedTitle, leftoverTitle, reusableTitle, grainLabel }
  */
 export function buildSheetSketch(sheet, options = {}) {
-  const { title = '', margin = 0, partOrder = [], format = defaultFormat, turnedTitle = 'turned 90°', grainLabel = '' } = options;
+  const {
+    title = '',
+    margin = 0,
+    partOrder = [],
+    format = defaultFormat,
+    turnedTitle = 'turned 90°',
+    leftoverTitle = 'leftover',
+    reusableTitle = 'reusable',
+    grainLabel = '',
+  } = options;
   const { length, width } = sheet;
   const unit = Math.max(length, width) / 100;
   const gutter = unit * 3.4;
@@ -97,6 +126,29 @@ export function buildSheetSketch(sheet, options = {}) {
         'stroke-dasharray': `${round(unit * 1.2)} ${round(unit * 0.8)}`,
       }),
     );
+  }
+
+  /* Leftovers first, under the parts: hatched, with the width on top and the height at the side in red. */
+  const sizeFont = dimFont * 0.85;
+  const room = (text, along, across) => along >= [...text].length * sizeFont * 0.62 + sizeFont && across >= sizeFont * 2.2;
+  for (const remnant of sheet.remnants ?? []) {
+    const { x, y, w, h } = remnant;
+    const group = [
+      node('title', {}, `${leftoverTitle} — ${format(w)}×${format(h)}${remnant.reusable ? ` (${reusableTitle})` : ''}`),
+      node('path', { d: `M${round(x)} ${round(y)}h${round(w)}v${round(h)}h${round(-w)}z`, fill: '#ffffff', stroke: LEFTOVER_LINE, 'stroke-width': round(unit * 0.15) }),
+      node('path', { d: hatchPath(x, y, w, h, unit * 1.1), fill: 'none', stroke: remnant.reusable ? LEFTOVER_HATCH : SMALL_LEFTOVER_HATCH, 'stroke-width': round(unit * 0.1) }),
+    ];
+    if (remnant.reusable) {
+      const halo = { 'paint-order': 'stroke', stroke: '#ffffff', 'stroke-width': round(unit * 0.5), 'stroke-linejoin': 'round' };
+      const textAttrs = { 'font-size': round(sizeFont), fill: LEFTOVER_SIZE, 'text-anchor': 'middle', ...halo };
+      if (room(format(w), w, h)) group.push(node('text', { ...textAttrs, x: round(x + w / 2), y: round(y + sizeFont * 1.2) }, format(w)));
+      if (room(format(h), h, w)) {
+        const tx = round(x + sizeFont * 1.2);
+        const ty = round(y + h / 2);
+        group.push(node('text', { ...textAttrs, x: tx, y: ty, transform: `rotate(-90 ${tx} ${ty})` }, format(h)));
+      }
+    }
+    children.push(node('g', {}, group));
   }
 
   for (const placement of sheet.placements) {

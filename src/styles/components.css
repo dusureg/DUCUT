@@ -53,6 +53,11 @@
   grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
 }
 
+/* Without this a field next to a taller one is stretched, and its label ends up above a taller box than its neighbours. */
+.form-grid > .field {
+  align-content: start;
+}
+
 .button-row {
   display: flex;
   flex-wrap: wrap;
