@@ -1,7 +1,9 @@
 const { chromium } = require('playwright');
 const fs = require('fs');
+const { execFileSync } = require('child_process');
 const SP = require('./out-dir.cjs');
 const BASE = process.env.BASE_URL || 'http://127.0.0.1:4173/';
+const PREF = 'timber-industrial:preferences';
 const results = [];
 const check = (name, ok, extra = '') => { results.push({ name, ok }); console.log((ok ? 'PASS' : 'FAIL') + '  ' + name + (extra ? '  -> ' + extra : '')); };
 
@@ -15,6 +17,40 @@ Strip,2000,60,2,no
 Plinth,1800,100,1
 باب خزانة,700,350,2`;
 
+// The tabs, in order: Parameters, Parts, Results, Saved.
+const TAB = { parameters: 0, parts: 1, results: 2, saved: 3 };
+const WAIT = { parameters: '.method-group', parts: '#cut-parts-card', results: '#cut-result', saved: '#cut-saved' };
+async function openTab(page, name) {
+  await page.locator('.tab').nth(TAB[name]).click();
+  await page.waitForSelector(WAIT[name]);
+}
+const activeTab = (page) => page.locator('.tab[aria-selected="true"]').evaluate((el) => [...el.parentElement.children].indexOf(el));
+const clean = (text) => text.replace(/\s+/g, ' ').trim();
+const summaryRow = async (page, key) => clean(await page.textContent(`#cut-summary tr[data-row="${key}"] td`));
+async function setPart(page, row, length, width, quantity) {
+  await page.fill(`#cut-part-${row}-length`, String(length));
+  await page.fill(`#cut-part-${row}-width`, String(width));
+  await page.fill(`#cut-part-${row}-quantity`, String(quantity));
+}
+async function draw(page) {
+  await page.click('#cut-calculate');
+  await page.waitForSelector('#cut-summary, #cut-unplaced, .form-message.error');
+}
+/** The 50-part job from the SketchCut Results screen: 500 x 500 on 2440 x 1220, kerf 3, edge offset 10. */
+async function enterCalibrationJob(page) {
+  await openTab(page, 'parts');
+  await page.click('#cut-clear-rows');
+  await setPart(page, 1, 500, 500, 50);
+}
+async function chooseMethod(page, method) {
+  await openTab(page, 'parameters');
+  await page.click(`label.method:has(#cut-method-${method})`);
+}
+async function noSideScroll(page, wait = 700) {
+  await page.waitForTimeout(wait); // the font arrives a moment after the page, and the table moves with it
+  return page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1);
+}
+
 (async () => {
   const browser = await chromium.launch();
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, deviceScaleFactor: 2, acceptDownloads: true });
@@ -26,47 +62,85 @@ Plinth,1800,100,1
   page.on('worker', () => { workerSeen = true; });
 
   await page.goto(BASE + '#/cutting-optimization');
-  await page.waitForSelector('h1');
+  await page.waitForSelector('.method-group');
   check('page title is "Cutting sketch"', (await page.textContent('h1')) === 'Cutting sketch');
 
-  // empty submit shows a clear message and no result
-  await page.click('#cut-calculate');
-  const emptyMsg = await page.textContent('.form-message.error');
-  check('empty list is rejected with a message', /at least one part/i.test(emptyMsg), emptyMsg);
+  // ---------- the three cutting methods come first ----------
+  const tabNames = await page.locator('.tab').allTextContents();
+  check('four tabs: Parameters, Parts, Results, Saved', tabNames.join('|') === 'Parameters|Parts|Results|Saved', tabNames.join('|'));
+  check('the first tab is open and its first card is the cutting method', (await activeTab(page)) === 0 && (await page.evaluate(() => document.querySelector('.tab-panel section.card')?.id)) === 'cut-method-card');
+  const radios = await page.locator('input.method-input').evaluateAll((list) => list.map((r) => ({ value: r.value, name: r.name, checked: r.checked })));
+  check('three methods in the order By length, By width, Optimal', radios.map((r) => r.value).join() === 'by-length,by-width,optimal' && radios.every((r) => r.name === 'cut-method'), JSON.stringify(radios.map((r) => r.value)));
+  check('Optimal is the method chosen at first', radios[2].checked && !radios[0].checked && !radios[1].checked);
+  const names = await page.locator('.method-name').allTextContents();
+  check('the buttons are named By length, By width, Optimal', names.join('|') === 'By length|By width|Optimal', names.join('|'));
+  check('each button is drawn with the pattern of its cuts', (await page.locator('.method .method-icon').count()) === 3 && (await page.locator('.method .mi-first').count()) > 0 && (await page.locator('.method .mi-star').count()) === 1);
+  const boxes = await page.locator('.method-card').evaluateAll((list) => list.map((el) => { const r = el.getBoundingClientRect(); return { top: r.top, bottom: r.bottom, left: r.left }; }));
+  const sheetBox = await page.locator('#cut-sheet-length').boundingBox();
+  check('the three buttons are side by side, above the sheet size and in the first screen', boxes.every((b) => Math.abs(b.top - boxes[0].top) < 2 && b.bottom < 900) && boxes[0].left < boxes[1].left && boxes[1].left < boxes[2].left && boxes[0].bottom < sheetBox.y, JSON.stringify(boxes.map((b) => Math.round(b.top))));
+  const radioState = () => page.evaluate(() => ({ checked: [...document.querySelectorAll('input.method-input')].filter((r) => r.checked).map((r) => r.value), select: document.querySelector('#cut-algorithm').value }));
+  await page.click('label.method:has(#cut-method-by-length)');
+  let s = await radioState();
+  check('choosing By length selects it and the advanced list follows', s.checked.join() === 'by-length' && s.select === 'by-length', JSON.stringify(s));
+  await page.click('label.method:has(#cut-method-by-width)');
+  s = await radioState();
+  check('choosing By width selects it and the advanced list follows', s.checked.join() === 'by-width' && s.select === 'by-width', JSON.stringify(s));
+  await page.focus('#cut-method-by-width');
+  await page.keyboard.press('ArrowRight');
+  s = await radioState();
+  check('the arrow keys move between the methods', s.checked.join() === 'optimal' && s.select === 'optimal', JSON.stringify(s));
+  await page.keyboard.press('ArrowLeft');
+  s = await radioState();
+  check('the left arrow goes back', s.checked.join() === 'by-width', JSON.stringify(s));
+  const focusRing = await page.evaluate(() => { const card = document.querySelector('#cut-method-by-width + .method-card'); return getComputedStyle(card).outlineStyle !== 'none' && parseFloat(getComputedStyle(card).outlineWidth) >= 2; });
+  check('the focused method shows a keyboard focus ring', focusRing);
+  await page.click('#cut-other-methods summary');
+  await page.selectOption('#cut-algorithm', 'maxrects-bssf');
+  s = await radioState();
+  check('a method from "Other methods" unselects the three buttons and says so', s.checked.length === 0 && /Method in use: Free layout/.test(clean(await page.textContent('#cut-method-note'))), clean(await page.textContent('#cut-method-note')));
+  await page.selectOption('#cut-algorithm', 'optimal');
+  s = await radioState();
+  check('choosing Optimal in the list selects its button again', s.checked.join() === 'optimal' && (await page.locator('#cut-method-note').isHidden()));
 
-  // paste a list
+  // ---------- parts ----------
+  await page.click('#cut-calculate');
+  await page.waitForSelector('#cut-parts-card');
+  check('drawing with no parts opens the Parts tab with a clear message', (await activeTab(page)) === 1 && /at least one part/i.test(await page.textContent('.form-message.error')), await page.textContent('.form-message.error'));
   await page.click('.paste-box summary');
   await page.fill('#cut-paste', LIST + '\nBad line,100');
   await page.click('#cut-paste-apply');
   const pasteMsg = await page.textContent('#cut-paste-message');
   check('paste reports added parts and the bad line', /9 parts added/.test(pasteMsg) && /Line 10/.test(pasteMsg), pasteMsg.replace(/\n/g, ' | '));
-  const rowCount = await page.locator('.parts-table tbody tr').count();
-  check('table has 9 rows (blank starter row replaced)', rowCount === 9, String(rowCount));
+  check('table has 9 rows (blank starter row replaced)', (await page.locator('.parts-table tbody tr').count()) === 9);
+  const totals = clean(await page.textContent('#cut-totals'));
+  check('the totals under the table: 23 parts, 5.864 m2 (cut off, not rounded)', /23/.test(totals) && /5\.864 m²/.test(totals), totals);
+  const headings = (await page.locator('.parts-table thead th').allTextContents()).map(clean);
+  check('table columns follow SketchCut: #, length, x, width, amount, turn, name', headings.slice(0, 7).join('|') === '#|Length (mm)||Width (mm)|Amount|May turn|Name', headings.join('|'));
 
-  // calculate
-  await page.click('#cut-calculate');
+  // ---------- draw (Optimal, the first method) ----------
+  await draw(page);
   await page.waitForSelector('.sheet-figure svg');
+  check('drawing opens the Results tab', (await activeTab(page)) === 2);
   const sheets = await page.locator('.sheet-figure').count();
-  const stats = (await page.textContent('.stats')).replace(/\s+/g, ' ');
-  check('sketch drawn for at least one sheet', sheets >= 1, `${sheets} sheet(s); ${stats}`);
+  check('sketch drawn for at least one sheet', sheets >= 1, `${sheets} sheet(s)`);
   check('calculation ran in a Web Worker', workerSeen);
-
-  // SVG validity: serialise and re-parse as XML
   const svgChecks = await page.evaluate(() => {
     const out = [];
     for (const svg of document.querySelectorAll('.sheet-figure svg')) {
       const xml = new XMLSerializer().serializeToString(svg);
       const doc = new DOMParser().parseFromString(xml, 'image/svg+xml');
-      out.push({ parseError: !!doc.querySelector('parsererror'), rects: svg.querySelectorAll('rect').length, texts: svg.querySelectorAll('text').length, nan: /NaN|undefined/.test(xml), arabic: xml.includes('باب خزانة') });
+      out.push({ parseError: !!doc.querySelector('parsererror'), rects: svg.querySelectorAll('rect').length, nan: /NaN|undefined/.test(xml), arabic: xml.includes('باب خزانة') });
     }
     return out;
   });
-  check('every SVG parses as valid XML with no NaN', svgChecks.every((s) => !s.parseError && !s.nan), JSON.stringify(svgChecks));
-  const totalPlaced = svgChecks.reduce((n, s) => n + s.rects - 3, 0);
-  check('rect count equals placed pieces (23 pieces)', totalPlaced === 23, String(totalPlaced));
-  check('Arabic part name is drawn', svgChecks.some((s) => s.arabic));
+  check('every SVG parses as valid XML with no NaN', svgChecks.every((c) => !c.parseError && !c.nan), JSON.stringify(svgChecks));
+  check('rect count equals placed pieces (23 pieces)', svgChecks.reduce((n, c) => n + c.rects - 3, 0) === 23);
+  check('Arabic part name is drawn', svgChecks.some((c) => c.arabic));
   check('no unplaced warning for this list', (await page.locator('#cut-unplaced').count()) === 0);
-
+  const rowKeys = await page.locator('#cut-summary tr').evaluateAll((list) => list.map((r) => r.dataset.row));
+  check('the summary table has the figures of the SketchCut Results screen', ['sheetSize', 'sheets', 'sheetArea', 'allSheetsArea', 'cutLength', 'cutCount', 'parts', 'partsArea', 'remains', 'remainsCount', 'waste', 'used'].every((k) => rowKeys.includes(k)), rowKeys.join());
+  check('summary: sheets match the drawings, 23 parts, parts area 5.864 m2', (await summaryRow(page, 'sheets')) === String(sheets) && (await summaryRow(page, 'parts')) === '23' && (await summaryRow(page, 'partsArea')) === '5.864 m²');
+  check('five readout plates above the table', (await page.locator('.results-plates .readout').count()) === 5);
   await page.locator('#cut-result').screenshot({ path: SP + '/shot-en.png' });
 
   // downloads
@@ -80,70 +154,212 @@ Plinth,1800,100,1
   const job = JSON.parse(fs.readFileSync(await dlJson.path(), 'utf8'));
   check('JSON download holds input and result', job.format === 'timber-industrial-cutting-job' && job.result.stats.placedCount === 23);
 
-  // save, reload, open
-  await page.fill('#cut-save-name', 'Kitchen base units');
-  await page.click('#cut-save');
-  await page.waitForSelector('#cut-saved .saved-list li');
-  check('saved layout is listed', /Kitchen base units/.test(await page.textContent('#cut-saved')));
-  await page.reload();
-  await page.waitForSelector('#cut-saved .saved-list li');
-  check('after reload the default state is back (state is not persisted unsaved)', (await page.locator('.sheet-figure').count()) === 0);
-  await page.click('#cut-saved .saved-list li button');
-  await page.waitForSelector('.sheet-figure svg');
-  check('opening a saved layout restores inputs and sketch', (await page.locator('.parts-table tbody tr').count()) === 9 && (await page.locator('.sheet-figure').count()) === sheets);
+  // ---------- the SketchCut example: 50 parts of 500 x 500, by width ----------
+  await enterCalibrationJob(page);
+  await chooseMethod(page, 'by-width');
+  await draw(page);
+  await page.waitForSelector('#cut-summary');
+  const byWidth = {};
+  for (const key of ['sheetSize', 'sheets', 'sheetArea', 'allSheetsArea', 'cutLength', 'cutCount', 'parts', 'partsArea', 'remains', 'remainsCount', 'waste', 'used']) byWidth[key] = await summaryRow(page, key);
+  check('50 parts, by width: 7 sheets of 2,440 x 1,220 mm', byWidth.sheets === '7' && byWidth.sheetSize === '2,440 × 1,220 mm', JSON.stringify(byWidth));
+  check('areas as SketchCut shows them: sheet 2.976, all sheets 20.837, parts 12.5 m2', byWidth.sheetArea === '2.976 m²' && byWidth.allSheetsArea === '20.837 m²' && byWidth.partsArea === '12.5 m²');
+  check('length of cuts 105.735 m and 103 cuts', byWidth.cutLength === '105.735 m' && byWidth.cutCount === '103');
+  check('new remains 7.663 m2 in 32 pieces, waste 0.674 m2, 60% used', byWidth.remains === '7.663 m²' && byWidth.remainsCount === '32' && byWidth.waste === '0.674 m²' && byWidth.used === '60%');
+  check('the method row names By width', /^By width/.test(await summaryRow(page, 'method')), await summaryRow(page, 'method'));
+  const sheet1 = await page.evaluate(() => { const svg = document.querySelector('#cut-sheet-1 svg'); const xml = new XMLSerializer().serializeToString(svg); return { hatched: svg.querySelectorAll('path').length, red: (xml.match(/#c0201a/g) || []).length, sizes: [...svg.querySelectorAll('text')].map((t) => t.textContent) }; });
+  check('sheet 1 draws the hatched leftovers with their sizes in red (408 x 1200 and four 500 x 194)', sheet1.hatched >= 5 && sheet1.red >= 5 && ['408', '1,200', '500', '194'].every((v) => sheet1.sizes.includes(v)), JSON.stringify(sheet1.sizes.filter((v) => /^[0-9,]+$/.test(v))));
+  check('the last sheet is titled 7/7', /Sheet 7\/7/.test(await page.textContent('#cut-sheet-7 svg')));
 
-  // a too-large part is reported
+  // print layout: the summary page, then one page per sheet
+  await page.waitForTimeout(400);
+  await page.emulateMedia({ media: 'print' });
+  check('print view hides the sidebar', await page.evaluate(() => getComputedStyle(document.querySelector('.sidebar')).display === 'none'));
+  const pdf = SP + '/sketch.pdf';
+  await page.pdf({ path: pdf, landscape: true, printBackground: true, preferCSSPageSize: true });
+  await page.emulateMedia({ media: 'screen' });
+  try {
+    const pages = Number(/Pages:\s+(\d+)/.exec(execFileSync('pdfinfo', [pdf], { encoding: 'utf8' }))[1]);
+    const firstPage = execFileSync('pdftotext', ['-f', '1', '-l', '1', '-layout', pdf, '-'], { encoding: 'utf8' });
+    check('printed: one summary page, then one page per sheet (8 pages for 7 sheets)', pages === 8, String(pages));
+    check('the printed summary page holds the whole table', /105\.735 m/.test(firstPage) && /Layouts tried/.test(firstPage));
+  } catch (error) {
+    check('printed pages (needs poppler-utils: pdfinfo and pdftotext)', false, error.message);
+  }
+
+  // By length: a different, real layout
+  await chooseMethod(page, 'by-length');
+  await draw(page);
+  await page.waitForSelector('#cut-summary');
+  const byLength = { sheets: await summaryRow(page, 'sheets'), cutLength: await summaryRow(page, 'cutLength'), cutCount: await summaryRow(page, 'cutCount'), remains: await summaryRow(page, 'remains'), method: await summaryRow(page, 'method') };
+  check('by length gives its own layout (7 sheets, 107.231 m, 91 cuts, 7.658 m2 remains)', byLength.sheets === '7' && byLength.cutLength === '107.231 m' && byLength.cutCount === '91' && byLength.remains === '7.658 m²', JSON.stringify(byLength));
+  check('the method row names By length', /^By length/.test(byLength.method), byLength.method);
+  // Optimal: never worse than either
+  await chooseMethod(page, 'optimal');
+  await draw(page);
+  await page.waitForSelector('#cut-summary');
+  const optimal = { sheets: Number(await summaryRow(page, 'sheets')), cutLength: await summaryRow(page, 'cutLength'), tried: Number(await summaryRow(page, 'tried')) };
+  check('optimal: 7 sheets, cuts no longer than by width, and it tried more layouts', optimal.sheets === 7 && optimal.cutLength === '105.735 m' && optimal.tried > 8, JSON.stringify(optimal));
+  // another method from the advanced list
+  await openTab(page, 'parameters');
+  await page.click('#cut-other-methods summary');
+  await page.selectOption('#cut-algorithm', 'guillotine-sas');
+  await draw(page);
+  await page.waitForSelector('#cut-summary');
+  check('a method from the advanced list draws and is named in the result', /^Guillotine/.test(await summaryRow(page, 'method')) && (await summaryRow(page, 'sheets')) === '7', await summaryRow(page, 'method'));
+  // starting corner
+  await chooseMethod(page, 'by-width');
+  await page.click('#cut-corner-bottom-right');
+  await draw(page);
+  await page.waitForSelector('#cut-summary');
+  const leftoverSide = await page.evaluate(() => {
+    const svg = document.querySelector('#cut-sheet-1 svg');
+    const box = svg.getBoundingClientRect();
+    const label = [...svg.querySelectorAll('text')].find((t) => t.textContent === '408');
+    if (!label) return null;
+    const r = label.getBoundingClientRect();
+    return (r.left + r.right) / 2 < (box.left + box.right) / 2 ? 'left' : 'right';
+  });
+  check('starting in the bottom-right corner puts the 408 mm leftover on the left (top-left puts it on the right)', leftoverSide === 'left', String(leftoverSide));
+  check('the figures do not depend on the corner (7 sheets, 105.735 m)', (await summaryRow(page, 'sheets')) === '7' && (await summaryRow(page, 'cutLength')) === '105.735 m');
+  await openTab(page, 'parameters');
+  await page.click('#cut-corner-top-left');
+
+  // ---------- save, reload, open ----------
+  await openTab(page, 'parameters');
+  await draw(page);
+  await page.waitForSelector('#cut-summary');
+  await page.fill('#cut-save-name', 'Fifty panels');
+  await page.click('#cut-save');
+  await page.waitForSelector('#cut-save-card .form-message.success');
+  await openTab(page, 'saved');
+  check('saved layout is listed', /Fifty panels/.test(await page.textContent('#cut-saved')));
+  // make it look like a layout saved before the cut analysis existed
+  await page.evaluate(() => new Promise((resolve, reject) => {
+    const open = indexedDB.open('timber-industrial');
+    open.onerror = () => reject(open.error);
+    open.onsuccess = () => {
+      const db = open.result;
+      const tx = db.transaction('cuttingLayouts', 'readwrite');
+      const store = tx.objectStore('cuttingLayouts');
+      const all = store.getAll();
+      all.onsuccess = () => {
+        for (const record of all.result) {
+          for (const sheet of record.result.sheets) { delete sheet.cuts; delete sheet.remnants; }
+          for (const key of ['edgeToEdge', 'cutCount', 'cutLength', 'remnantCount', 'remnantArea', 'scrapArea']) delete record.result.stats[key];
+          delete record.result.requestedAlgorithm;
+          delete record.result.variant;
+          store.put(record);
+        }
+      };
+      tx.oncomplete = () => { db.close(); resolve(); };
+      tx.onerror = () => reject(tx.error);
+    };
+  }));
+  await page.reload();
+  await page.waitForSelector('.method-group');
+  check('after reload the page starts from its defaults (an unsaved entry is not kept)', (await page.locator('.sheet-figure').count()) === 0 && (await page.inputValue('#cut-sheet-length')) === '2440');
+  await openTab(page, 'saved');
+  await page.waitForSelector('#cut-saved .saved-list li');
+  await page.click('#cut-saved .saved-list li button');
+  await page.waitForSelector('#cut-summary');
+  check('opening a saved layout goes to its results', (await activeTab(page)) === 2 && (await page.locator('.sheet-figure').count()) === 7);
+  check('an older saved layout gets its cut figures when opened (105.735 m, 32 remains)', (await summaryRow(page, 'cutLength')) === '105.735 m' && (await summaryRow(page, 'remainsCount')) === '32' && (await summaryRow(page, 'remains')) === '7.663 m²', await summaryRow(page, 'cutLength'));
+  await openTab(page, 'parts');
+  check('opening restores the parts table and the method', (await page.inputValue('#cut-part-1-quantity')) === '50' && (await page.locator('.parts-table tbody tr').count()) === 1);
+  await openTab(page, 'parameters');
+  check('opening restores the method (By width)', (await radioState()).checked.join() === 'by-width');
+
+  // ---------- problems in the entries ----------
+  await openTab(page, 'parts');
   await page.fill('#cut-part-1-length', '3000');
   await page.fill('#cut-part-1-width', '2000');
-  await page.click('#cut-calculate');
+  await draw(page);
   await page.waitForSelector('#cut-unplaced');
-  check('oversize part is listed as unplaced', /larger than the usable sheet/.test(await page.textContent('#cut-unplaced')), (await page.textContent('#cut-unplaced')).replace(/\s+/g, ' ').slice(0, 120));
+  check('oversize part is listed as unplaced', /larger than the usable sheet/.test(await page.textContent('#cut-unplaced')), clean(await page.textContent('#cut-unplaced')).slice(0, 120));
+  await openTab(page, 'parts');
   await page.fill('#cut-part-1-length', 'abc');
-  await page.click('#cut-calculate');
-  check('non-numeric input gives a field-level message', /Length \(mm\) \(row 1\): not a number/.test(await page.textContent('.form-message.error')), await page.textContent('.form-message.error'));
+  await draw(page);
+  await page.waitForSelector('.form-message.error');
+  check('non-numeric input stays on the Parts tab with a field-level message', (await activeTab(page)) === 1 && /Length \(mm\) \(row 1\): not a number/.test(await page.textContent('.form-message.error')), await page.textContent('.form-message.error'));
   await page.fill('#cut-part-1-length', '٧٢٠');
   await page.fill('#cut-part-1-width', '٥٦٠');
-  await page.click('#cut-calculate');
-  await page.waitForSelector('#cut-unplaced', { state: 'detached' });
-  check('Arabic-Indic digits are accepted', (await page.locator('#cut-unplaced').count()) === 0);
-  check('stale note hidden right after calculating', await page.locator('#cut-stale').isHidden());
-  await page.fill('#cut-kerf', '5');
-  check('editing an input marks the sketch as out of date', await page.locator('#cut-stale').isVisible());
+  await draw(page);
+  await page.waitForSelector('#cut-summary');
+  check('Arabic-Indic digits are accepted', (await page.locator('#cut-unplaced').count()) === 0 && (await summaryRow(page, 'parts')) === '50');
+  await openTab(page, 'parameters');
+  await page.fill('#cut-kerf', 'x');
+  await draw(page);
+  await page.waitForSelector('.form-message.error');
+  check('a problem in the sheet settings keeps the Parameters tab open', (await activeTab(page)) === 0 && /Blade width, the saw kerf \(mm\): not a number/.test(await page.textContent('.form-message.error')), await page.textContent('.form-message.error'));
   await page.fill('#cut-kerf', '3');
+
+  // ---------- out of date ----------
+  await openTab(page, 'results');
+  check('out-of-date note hidden right after calculating', await page.locator('#cut-stale').isHidden());
+  await openTab(page, 'parameters');
+  await page.fill('#cut-kerf', '5');
+  await openTab(page, 'results');
+  check('editing an input marks the result as out of date', await page.locator('#cut-stale').isVisible());
+  await openTab(page, 'parameters');
+  await page.fill('#cut-kerf', '3');
+  await openTab(page, 'results');
   check('putting the value back clears the out-of-date note', await page.locator('#cut-stale').isHidden());
 
-  // print layout: one page per sheet
-  await page.emulateMedia({ media: 'print' });
-  const sidebarHidden = await page.evaluate(() => getComputedStyle(document.querySelector('.sidebar')).display === 'none');
-  check('print view hides the sidebar', sidebarHidden);
-  await page.pdf({ path: SP + '/sketch.pdf', landscape: true, printBackground: true, preferCSSPageSize: true });
-  await page.emulateMedia({ media: 'screen' });
-
-  // Arabic UI
-  await page.evaluate(() => localStorage.setItem('timber-industrial:preferences', JSON.stringify({ locale: 'ar', theme: 'light', numerals: 'arabic' })));
+  // ---------- Arabic ----------
+  await page.evaluate((key) => localStorage.setItem(key, JSON.stringify({ locale: 'ar', theme: 'light', numerals: 'arabic' })), PREF);
   await page.reload();
-  await page.waitForSelector('.sheet-figure svg, #cut-calculate');
-  await page.click('#cut-saved .saved-list li button');
-  await page.waitForSelector('.sheet-figure svg');
-  const dir = await page.evaluate(() => document.documentElement.dir);
-  check('Arabic UI is right-to-left with the Arabic title', dir === 'rtl' && (await page.textContent('h1')) === 'كروكي القص', dir);
-  await page.screenshot({ path: SP + '/shot-ar-full.png', fullPage: false });
-  await page.locator('#cut-result').screenshot({ path: SP + '/shot-ar.png' });
+  await page.waitForSelector('.method-group');
+  check('Arabic UI is right-to-left with the Arabic title', (await page.evaluate(() => document.documentElement.dir)) === 'rtl' && (await page.textContent('h1')) === 'كروكي القص');
+  const arNames = await page.locator('.method-name').allTextContents();
+  check('the three methods in Arabic: بالطول، بالعرض، الأمثل (By length first, on the right)', arNames.join('|') === 'بالطول|بالعرض|الأمثل', arNames.join('|'));
+  const arBoxes = await page.locator('.method-card').evaluateAll((list) => list.map((el) => el.getBoundingClientRect().left));
+  check('in Arabic the first method is on the right', arBoxes[0] > arBoxes[1] && arBoxes[1] > arBoxes[2]);
+  check('the corner picker stays left to right (corners are places on the sheet)', (await page.getAttribute('.corner-picker', 'dir')) === 'ltr');
+  await page.screenshot({ path: SP + '/shot-ar-parameters.png', fullPage: true });
+  await enterCalibrationJob(page);
+  await chooseMethod(page, 'by-width');
+  await draw(page);
+  await page.waitForSelector('#cut-summary');
+  const arCut = await summaryRow(page, 'cutLength');
+  check('Arabic result shows Arabic digits: 105.735 m', /١٠٥[٫.]٧٣٥/.test(arCut), arCut);
+  const english = await page.evaluate(() => [...(document.querySelector('main.content')?.innerText ?? '').matchAll(/[A-Za-z]{3,}/g)].map((m) => m[0]));
+  // The language button says "English" on purpose; SketchCut is the name of the reference app; PDF, CSV, JSON and SVG are file formats.
+  const allowed = new Set(['English', 'SketchCut', 'PDF', 'CSV', 'JSON', 'SVG']);
+  check('no English words left on the Arabic Results page', english.filter((w) => !allowed.has(w)).length === 0, [...new Set(english)].join(' '));
+  await page.screenshot({ path: SP + '/shot-ar-results.png', fullPage: false });
+  check('Arabic results: no sideways page scroll', await noSideScroll(page));
 
-  // dark theme
-  await page.evaluate(() => localStorage.setItem('timber-industrial:preferences', JSON.stringify({ locale: 'en', theme: 'dark', numerals: 'western' })));
+  // ---------- dark theme ----------
+  await page.evaluate((key) => localStorage.setItem(key, JSON.stringify({ locale: 'en', theme: 'dark', numerals: 'western' })), PREF);
   await page.reload();
-  await page.click('#cut-saved .saved-list li button');
-  await page.waitForSelector('.sheet-figure svg');
-  await page.screenshot({ path: SP + '/shot-dark.png' });
+  await page.waitForSelector('.method-group');
+  await page.screenshot({ path: SP + '/shot-dark.png', fullPage: true });
+  const selectedBorder = await page.evaluate(() => getComputedStyle(document.querySelector('#cut-method-optimal + .method-card')).borderColor);
+  const plainBorder = await page.evaluate(() => getComputedStyle(document.querySelector('#cut-method-by-length + .method-card')).borderColor);
+  check('dark theme: the chosen method has a different border from the others', selectedBorder !== plainBorder, `${selectedBorder} vs ${plainBorder}`);
 
-  // mobile width
+  // ---------- phone ----------
+  await page.evaluate((key) => localStorage.setItem(key, JSON.stringify({ locale: 'en', theme: 'light', numerals: 'western' })), PREF);
   const mobile = await browser.newContext({ viewport: { width: 390, height: 800 }, deviceScaleFactor: 2 });
   const mp = await mobile.newPage();
+  mp.on('pageerror', (e) => errors.push('mobile pageerror: ' + e.message));
   await mp.goto(BASE + '#/cutting-optimization');
-  await mp.waitForSelector('h1');
-  const overflow = await mp.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);
-  check('mobile width has no page-level horizontal scroll', !overflow);
+  await mp.waitForSelector('.method-group');
+  check('phone: Parameters has no sideways page scroll', await noSideScroll(mp));
+  const phoneBoxes = await mp.locator('.method-card').evaluateAll((list) => list.map((el) => { const r = el.getBoundingClientRect(); return { top: r.top, bottom: r.bottom, left: r.left, right: r.right }; }));
+  check('phone: the three methods sit in one row and are all in the first screen', phoneBoxes.every((b) => Math.abs(b.top - phoneBoxes[0].top) < 2 && b.bottom < 800 && b.left >= 0 && b.right <= 390), JSON.stringify(phoneBoxes.map((b) => [Math.round(b.left), Math.round(b.right)])));
+  await mp.click('label.method:has(#cut-method-by-width)');
+  check('phone: the sentence of the chosen method is shown under the buttons', /across the sheet width/.test(clean(await mp.textContent('#cut-method-chosen'))), clean(await mp.textContent('#cut-method-chosen')));
+  await openTab(mp, 'parts');
+  await setPart(mp, 1, 500, 500, 50);
+  check('phone: Parts has no sideways page scroll (the table scrolls inside its box)', await noSideScroll(mp));
+  const tableScrolls = await mp.evaluate(() => { const w = document.querySelector('.parts-table').closest('.table-wrap'); return w.scrollWidth > w.clientWidth; });
+  check('phone: the parts table scrolls inside its own box', tableScrolls);
+  await draw(mp);
+  await mp.waitForSelector('#cut-summary');
+  check('phone: Results has no sideways page scroll', await noSideScroll(mp));
+  check('phone: the length of cuts fits its readout plate on one line', await mp.evaluate(() => { const line = document.querySelectorAll('.results-plates .readout-line')[1]; return line.getBoundingClientRect().height < 50; }));
+  await mp.screenshot({ path: SP + '/shot-phone-results.png' });
 
   check('no console or page errors', errors.length === 0, errors.join(' || '));
   await browser.close();

@@ -120,17 +120,20 @@ const BASE = process.env.BASE_URL || 'http://127.0.0.1:4173/';
   await page.waitForSelector('#cut-calculate');
   const handoffMsg = (await page.textContent('.form-message.success')).replace(/\s+/g, ' ');
   check('sketch page opens with the hand-off message', /Loaded/.test(handoffMsg) && /part lines/.test(handoffMsg), handoffMsg);
-  const rowsInSketch = await page.locator('.parts-table tbody tr').count();
-  check('sketch has the part rows', rowsInSketch >= 5, String(rowsInSketch));
+  check('sketch page opens on Parameters, with the three cutting methods first', (await page.locator('.tab[aria-selected="true"]').textContent()) === 'Parameters' && (await page.locator('input.method-input').count()) === 3 && (await page.evaluate(() => document.querySelector('.tab-panel section.card')?.id)) === 'cut-method-card');
   const sheetL = await page.inputValue('#cut-sheet-length').catch(() => null);
   check('sheet size from the material (2440)', sheetL === '2440', String(sheetL));
+  await page.locator('.tab').nth(1).click();
+  await page.waitForSelector('.parts-table');
+  const rowsInSketch = await page.locator('.parts-table tbody tr').count();
+  check('sketch has the part rows', rowsInSketch >= 5, String(rowsInSketch));
   await page.click('#cut-calculate');
   await page.waitForSelector('.sheet-figure svg', { timeout: 15000 });
   check('the sketch can be calculated from the hand-off', (await page.locator('.sheet-figure').count()) >= 1);
   // hand-off is one-time
   await page.goto(BASE + '#/parts-management');
   await page.goto(BASE + '#/cutting-optimization');
-  await page.waitForSelector('#cut-calculate');
+  await page.waitForSelector('.tab');
   check('hand-off is not applied twice', (await page.locator('.form-message.success').count()) === 0 || !/Loaded/.test(await page.locator('.form-message.success').first().textContent()));
 
   await page.screenshot({ path: SP + '/p4-parts.png', fullPage: false });

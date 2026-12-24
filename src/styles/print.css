@@ -126,6 +126,14 @@
     text-shadow: none;
   }
 
+  /* The summary of a cutting result shares the first page with the page title; it is kept short so that the first sheet starts on
+     the next page and no page is left with only the last two rows of the table. */
+  .results-table th,
+  .results-table td {
+    padding-block: 2px;
+    font-size: 0.875rem;
+  }
+
   .sheet-figure {
     break-inside: avoid;
     page-break-after: always;

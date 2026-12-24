@@ -8,7 +8,7 @@ e2e/run-all.sh
 
 | Script | Checks |
 |---|---|
-| `cutting-sketch.cjs` | The cutting sketch page: Web Worker, SVG/CSV/JSON output, saved layouts, Arabic and dark themes, print to PDF, phone width |
+| `cutting-sketch.cjs` | The cutting sketch page (78 checks): the three methods first and usable by mouse and keys, the SketchCut 50-part example (7 sheets, 105.735 m, 7.663 m² of new remains, 0.674 m² of waste) with hatched leftovers, by length / by width / optimal / an advanced method / starting corners, Web Worker, SVG/CSV/JSON output, saving, reloading and opening saved layouts (also one saved before the cut analysis existed), error messages on the right tab, the out-of-date note, Arabic and dark themes, print to PDF (summary page, then one page per sheet; needs `pdfinfo` and `pdftotext`), phone width |
 | `parts-and-imports.cjs` | Parts: project code, numbering, duplicates and merge, CSV/Excel/JSON import (good and bad files), totals, bulk edit, hand-off to the cutting sketch |
 | `labels-codes-edge-banding.cjs` | Cut list report and downloads; labels in every template; **printing to PDF (page count and size) and scanning the printed QR codes and barcodes back with an independent decoder**; piece lookup; barcode and QR pages; edge-banding figures |
 | `shell-and-tabs.cjs` | The page frame and the tabs: side menu (docked, collapsed to icons, drawer on phones and tablets), the language and theme buttons, focus handling, tab shifting by click, buttons, keyboard and touch swipe (English and Arabic), print layout in the dark theme |
