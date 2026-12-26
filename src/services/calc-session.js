@@ -1,5 +1,6 @@
-import { TOOLS, defaultState, restoreState } from './calc-forms.js';
+import { TOOLS, defaultState, restoreState, INPUT_UNITS } from './calc-forms.js';
 import { packState, unpackState } from './calculations.js';
+import { AUTO_UNIT } from '../engines/dimension.js';
 
 /**
  * What the calculator pages remember while the app is open (in memory only; nothing here is saved anywhere).
@@ -18,6 +19,7 @@ const GROUPS = Object.freeze({ volume: VOLUME_TOOLS, materials: MATERIAL_TOOLS }
 
 const sessions = new Map();
 const chosen = { volume: VOLUME_TOOLS[0], materials: MATERIAL_TOOLS[0] };
+let startUnit = AUTO_UNIT; // the unit chosen in Settings for every length box, or AUTO_UNIT for the usual unit of each calculator
 
 /** The state as it would be saved, as one string: two states with the same key are the same state. */
 export const stateKey = (state) => JSON.stringify(packState(state));
@@ -31,8 +33,27 @@ function assertTool(tool) {
 /** The live session of a calculator. Changing `state.values`, `state.rows` or `meta` changes the session. */
 export function getSession(tool) {
   assertTool(tool);
-  if (!sessions.has(tool)) sessions.set(tool, { state: defaultState(tool), meta: blankMeta() });
+  if (!sessions.has(tool)) sessions.set(tool, { state: defaultState(tool, startUnit), meta: blankMeta() });
   return sessions.get(tool);
+}
+
+const isEmpty = ({ state, meta }, tool, unit) => meta.id === null && meta.name === '' && meta.projectId === '' && meta.notes === '' && stateKey(state) === stateKey(defaultState(tool, unit));
+
+/** The unit every length box starts in (AUTO_UNIT: the usual unit of each calculator). */
+export const getStartUnit = () => startUnit;
+
+/**
+ * Sets the unit every length box starts in: the person's choice in Settings. A calculator with nothing typed in it starts
+ * again in the new unit; one that has been used keeps the units it was used in, because a number and its unit belong together.
+ * Anything that is not AUTO_UNIT or a length unit counts as AUTO_UNIT.
+ */
+export function setStartUnit(unit) {
+  const next = unit !== AUTO_UNIT && INPUT_UNITS.length.includes(unit) ? unit : AUTO_UNIT;
+  if (next === startUnit) return;
+  for (const [tool, session] of sessions) {
+    if (isEmpty(session, tool, startUnit)) session.state = defaultState(tool, next);
+  }
+  startUnit = next;
 }
 
 /** Starts the calculator again from nothing. */
@@ -44,8 +65,7 @@ export function resetSession(tool) {
 
 /** True when nothing has been typed or chosen yet and no saved calculation is open, so replacing the session loses nothing. */
 export function isPristine(tool) {
-  const { state, meta } = getSession(tool);
-  return meta.id === null && meta.name === '' && meta.projectId === '' && meta.notes === '' && stateKey(state) === stateKey(defaultState(tool));
+  return isEmpty(getSession(tool), tool, startUnit);
 }
 
 /**
@@ -62,7 +82,7 @@ export function hasUnsavedWork(tool) {
 export function openSaved(record) {
   assertTool(record?.tool);
   const session = {
-    state: restoreState(record.tool, unpackState(record)),
+    state: restoreState(record.tool, unpackState(record), startUnit),
     meta: { id: record.id, name: record.name ?? '', projectId: record.projectId ?? '', notes: record.notes ?? '', savedKey: null },
   };
   session.meta.savedKey = stateKey(session.state);
@@ -106,6 +126,7 @@ export function chooseTool(group, tool) {
 /** Test helper: forgets everything. */
 export function forgetEverything() {
   sessions.clear();
+  startUnit = AUTO_UNIT;
   chosen.volume = VOLUME_TOOLS[0];
   chosen.materials = MATERIAL_TOOLS[0];
 }

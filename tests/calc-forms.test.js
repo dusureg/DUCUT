@@ -498,3 +498,64 @@ describe('the forms table', () => {
     }
   });
 });
+
+describe('starting every length box in a chosen unit', () => {
+  const LENGTH = ['mm', 'cm', 'm', 'in', 'ft'];
+  const lengthBoxes = (state) => Object.entries(state.values).filter(([key, value]) => key.endsWith('Unit') && LENGTH.includes(value));
+
+  it("'auto' and no choice are the same, and change nothing", () => {
+    for (const tool of TOOLS) {
+      expect(defaultState(tool, 'auto')).toEqual(defaultState(tool));
+      expect(defaultState(tool, undefined)).toEqual(defaultState(tool));
+    }
+  });
+
+  it.each(LENGTH)('%s becomes the unit of every length box, in every calculator', (unit) => {
+    for (const tool of TOOLS) {
+      const usual = defaultState(tool);
+      const chosen = defaultState(tool, unit);
+      const boxes = lengthBoxes(usual).map(([key]) => key);
+      // The calculator of solid timber by volume has no length box: it is given a volume.
+      if (tool !== 'material-timber') expect(boxes.length, tool).toBeGreaterThan(0);
+      for (const key of boxes) expect(chosen.values[key], `${tool}.${key}`).toBe(unit);
+    }
+    expect(lengthBoxes(defaultState('material-timber'))).toEqual([]);
+  });
+
+  it('nothing else changes: not the other units, not the numbers, not the rows', () => {
+    for (const tool of TOOLS) {
+      const usual = defaultState(tool);
+      const chosen = defaultState(tool, 'in');
+      const boxes = new Set(lengthBoxes(usual).map(([key]) => key));
+      for (const [key, value] of Object.entries(usual.values)) if (!boxes.has(key)) expect(chosen.values[key], `${tool}.${key}`).toEqual(value);
+      expect(chosen.rows).toEqual(usual.rows);
+      expect(Object.keys(chosen.values)).toEqual(Object.keys(usual.values));
+    }
+  });
+
+  it('a choice that is not a length unit is ignored', () => {
+    for (const bad of ['yd', 'm3', 'kg', '', null, 7]) expect(defaultState('rectangular', bad)).toEqual(defaultState('rectangular'));
+  });
+
+  it('gives a new state every time, so one calculator cannot change another', () => {
+    const a = defaultState('rectangular', 'in');
+    a.values.length = '5';
+    expect(defaultState('rectangular', 'in').values.length).toBeUndefined();
+  });
+
+  it('a calculator that starts in inches reads what is typed as inches: 96 x 4 x 2 inches is the volume of the same board in millimetres', () => {
+    const typed = { length: '96', width: '4', height: '2', quantity: '1' };
+    const inches = calculate('rectangular', { values: { ...defaultState('rectangular', 'in').values, ...typed }, rows: [] });
+    const metric = calculate('rectangular', { values: { ...defaultState('rectangular').values, length: '2438.4', width: '101.6', height: '50.8', quantity: '1' }, rows: [] });
+    expect(inches.ok).toBe(true);
+    expect(metric.ok).toBe(true);
+    expect(inches.result.totalVolumeM3).toBeCloseTo(metric.result.totalVolumeM3, 12);
+    expect(inches.result.totalVolumeM3).toBeCloseTo(768 * 1.6387064e-5, 12); // 768 cubic inches
+  });
+
+  it('a saved state lays over the start state of the chosen unit: what it mentions keeps its unit, the rest follows the choice', () => {
+    const restored = restoreState('rectangular', { values: { length: '2.4', lengthUnit: 'm' }, rows: [] }, 'in');
+    expect(restored.values).toMatchObject({ length: '2.4', lengthUnit: 'm', widthUnit: 'in', heightUnit: 'in' });
+    expect(restoreState('rectangular', { values: { length: '2.4', lengthUnit: 'm' }, rows: [] })).toEqual(restoreState('rectangular', { values: { length: '2.4', lengthUnit: 'm' }, rows: [] }, 'auto'));
+  });
+});

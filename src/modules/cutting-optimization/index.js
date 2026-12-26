@@ -1,11 +1,12 @@
 import { h } from '../../utils/dom.js';
 import { t, formatNumber } from '../../i18n/index.js';
 import { PackingError, validateLayout, withCutAnalysis } from '../../engines/packing.js';
-import { draftToInput, inputToDraft, jobToDraft } from '../../engines/job.js';
+import { draftToInput, jobToDraft, recordToDraft } from '../../engines/job.js';
+import { startUnit } from '../../engines/dimension.js';
 import { renderTabs } from '../../ui/tabs.js';
 import { takeCuttingHandoff } from '../../services/handoff.js';
 import { runPacking } from './run.js';
-import { state, draftKey, STORE } from './state.js';
+import { state, draftKey, seedDraft, STORE } from './state.js';
 import { renderParameters } from './parameters.js';
 import { renderParts } from './parts-tab.js';
 import { renderResults } from './results-tab.js';
@@ -48,21 +49,32 @@ function engineProblems(error) {
   }));
 }
 
+/** What a result keeps of the draft it was calculated from: the sizes and the units they were typed in. The name belongs to the saved layout. */
+function snapshotOf(draft) {
+  const copy = structuredClone(draft);
+  delete copy.name;
+  return copy;
+}
+
 /** A job handed over from the parts or cut list pages replaces the draft once; nothing is calculated until the person asks. */
-function applyHandoff() {
+function applyHandoff(unit) {
   const job = takeCuttingHandoff();
   if (!job) return null;
-  state.draft = jobToDraft(job);
+  state.draft = jobToDraft(job, unit);
   state.input = null;
   state.result = null;
+  state.calcDraft = null;
   state.calcKey = null;
   state.saved = null;
   state.pasteText = '';
+  state.pasteUnit = null;
   return job;
 }
 
 export function render(outlet, ctx) {
-  const handedOver = applyHandoff();
+  const unit = startUnit(ctx.preferences.unit);
+  seedDraft(unit);
+  const handedOver = applyHandoff(unit);
   if (handedOver) {
     state.messages = [{ kind: 'success', text: t('cut.handoff', { name: handedOver.name ?? '', count: handedOver.rows.length }) }];
     if (!handedOver.sheet) state.messages.push({ kind: 'warning', text: t('cut.handoffNoSheet') });
@@ -128,7 +140,8 @@ export function render(outlet, ctx) {
    * out is checked again, as every result is; a layout that does not match its inputs is opened for editing only.
    */
   function openSaved(record) {
-    state.draft = inputToDraft(record.input, record.name);
+    state.draft = recordToDraft(record);
+    state.pasteUnit = null;
     let result = null;
     let problems = ['missing'];
     if (record.result && Array.isArray(record.result.sheets)) {
@@ -142,6 +155,7 @@ export function render(outlet, ctx) {
     if (problems.length === 0) {
       state.input = record.input;
       state.result = result;
+      state.calcDraft = snapshotOf(state.draft);
       state.calcKey = draftKey(state.draft);
       state.messages = [{ kind: 'success', text: t('cut.opened', { name: record.name }) }];
       page.controller.select('results');
@@ -180,6 +194,7 @@ export function render(outlet, ctx) {
       } else {
         state.input = built.input;
         state.result = result;
+        state.calcDraft = snapshotOf(state.draft);
         state.calcKey = draftKey(state.draft);
         state.messages = [];
         succeeded = true;

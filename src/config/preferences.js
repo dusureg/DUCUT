@@ -3,18 +3,24 @@
  * Invalid values are reported, never silently coerced into something else:
  * a rejected field falls back to its default and the problem is returned to the caller.
  */
+import { AUTO_UNIT, DIMENSION_UNITS } from '../engines/dimension.js';
+
 export const STORAGE_KEY = 'timber-industrial:preferences';
 
 export const PREFERENCE_OPTIONS = Object.freeze({
   locale: Object.freeze(['en', 'ar']),
   theme: Object.freeze(['system', 'light', 'dark']),
   numerals: Object.freeze(['western', 'arabic']),
+  // The unit every size box starts in, so that a person who works in inches never has to change a list. 'auto' leaves each tool in
+  // its usual unit (the log calculator in metres and centimetres, say). Sizes already typed keep the unit they were typed in.
+  unit: Object.freeze([AUTO_UNIT, ...DIMENSION_UNITS]),
 });
 
 export const PREFERENCE_DEFAULTS = Object.freeze({
   locale: 'en',
   theme: 'system',
   numerals: 'western',
+  unit: AUTO_UNIT,
 });
 
 /**

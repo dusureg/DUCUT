@@ -3,7 +3,7 @@ import { t } from '../../i18n/index.js';
 import { icon } from '../../ui/icons.js';
 import { ALGORITHMS, START_CORNERS } from '../../engines/packing.js';
 import { state } from './state.js';
-import { numberField } from './controls.js';
+import { measureField, numberField } from './controls.js';
 import { methodIcon } from './method-icons.js';
 
 /** The three ways of cutting that come first on the page, in the order SketchCut shows them. */
@@ -76,8 +76,26 @@ function methodCard() {
   );
 }
 
+/**
+ * One size of the draft with its unit list. `holder[key]` is what was typed and `holder[key + 'Unit']` the unit chosen for it;
+ * the millimetre value under the box is worked out by the same code that the calculation uses (see src/engines/dimension.js).
+ */
+function sizeField(page, label, id, holder, key, { help = null } = {}) {
+  return measureField(label, {
+    id,
+    text: holder[key],
+    unit: holder[`${key}Unit`],
+    help,
+    format: (mm) => page.fmt(mm, 3),
+    onChange: ({ text, unit }) => {
+      holder[key] = text;
+      holder[`${key}Unit`] = unit;
+    },
+  });
+}
+
 /** Sheet size, blade width, offset from the edge, the number of sheets, and whether parts may be turned. */
-function sheetCard() {
+function sheetCard(page) {
   const { draft } = state;
   const rotation = h('input', { type: 'checkbox', id: 'cut-rotation', checked: draft.allowRotation });
   rotation.addEventListener('change', () => {
@@ -87,13 +105,14 @@ function sheetCard() {
     'section',
     { class: 'card stack no-print', id: 'cut-sheet-card' },
     h('h2', {}, t('cut.settings')),
+    h('p', { class: 'muted', id: 'cut-units-help' }, t('cut.unitsHelp')),
     h(
       'div',
       { class: 'form-grid' },
-      numberField(t('cut.sheetLength'), draft.sheet.length, (value) => (draft.sheet.length = value), 'cut-sheet-length'),
-      numberField(t('cut.sheetWidth'), draft.sheet.width, (value) => (draft.sheet.width = value), 'cut-sheet-width'),
-      numberField(t('cut.kerf'), draft.kerf, (value) => (draft.kerf = value), 'cut-kerf'),
-      numberField(t('cut.margin'), draft.margin, (value) => (draft.margin = value), 'cut-margin', { help: t('cut.marginHelp') }),
+      sizeField(page, t('cut.sheetLength'), 'cut-sheet-length', draft.sheet, 'length'),
+      sizeField(page, t('cut.sheetWidth'), 'cut-sheet-width', draft.sheet, 'width'),
+      sizeField(page, t('cut.kerf'), 'cut-kerf', draft, 'kerf'),
+      sizeField(page, t('cut.margin'), 'cut-margin', draft, 'margin', { help: t('cut.marginHelp') }),
       numberField(t('cut.maxSheets'), draft.maxSheets, (value) => (draft.maxSheets = value), 'cut-max-sheets', { help: t('cut.maxSheetsHelp'), inputmode: 'numeric' }),
     ),
     h('label', { class: 'checkbox', for: 'cut-rotation' }, rotation, h('span', {}, t('cut.allowRotation'))),
@@ -104,7 +123,7 @@ function sheetCard() {
  * The corner the first part goes in, and the smallest leftover worth keeping. The four corners are drawn in a box that
  * is always left to right: the corners are places on a sheet that lies in front of the saw, not a reading direction.
  */
-function cornerCard() {
+function cornerCard(page) {
   const { draft } = state;
   const corners = START_CORNERS.map((corner) => {
     const input = h('input', { type: 'radio', name: 'cut-corner', id: `cut-corner-${corner}`, value: corner, checked: draft.startCorner === corner });
@@ -122,7 +141,7 @@ function cornerCard() {
     h(
       'div',
       { class: 'form-grid' },
-      numberField(t('cut.minRemnant'), draft.minRemnant, (value) => (draft.minRemnant = value), 'cut-min-remnant', { help: t('cut.minRemnantHelp') }),
+      sizeField(page, t('cut.minRemnant'), 'cut-min-remnant', draft, 'minRemnant', { help: t('cut.minRemnantHelp') }),
     ),
   );
 }
@@ -133,8 +152,8 @@ export function renderParameters(el, page) {
   calculate.addEventListener('click', () => page.calculate(calculate));
   el.append(
     methodCard(),
-    sheetCard(),
-    cornerCard(),
+    sheetCard(page),
+    cornerCard(page),
     h('div', { class: 'button-row no-print' }, calculate),
     page.messagesBox(),
   );

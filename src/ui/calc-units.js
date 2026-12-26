@@ -2,6 +2,7 @@ import { h } from '../utils/dom.js';
 import { t, formatFigure } from '../i18n/index.js';
 import { unitsOf } from '../engines/units.js';
 import { CONVERTER_CATEGORIES, CONVERTER_DEFAULT_UNITS, unitTable } from '../services/unit-table.js';
+import { INPUT_UNITS } from '../services/calc-forms.js';
 import { errorMessage } from './calc-results.js';
 import { dataTable } from './production.js';
 import { chip } from './components.js';
@@ -12,9 +13,13 @@ import { chip } from './components.js';
  */
 
 const CONVERTER_DIGITS = 8; // the factors are exact, so the table can show more digits than a measurement deserves
-const state = { category: 'length', text: '', units: { ...CONVERTER_DEFAULT_UNITS } };
+const state = { category: 'length', text: '', units: { ...CONVERTER_DEFAULT_UNITS }, seededLength: CONVERTER_DEFAULT_UNITS.length };
 
 export function renderConverter(el, ctx) {
+  // The list of lengths starts in the unit chosen in Settings, for as long as nothing has been typed or chosen in the converter.
+  const wanted = INPUT_UNITS.length.includes(ctx.preferences.unit) ? ctx.preferences.unit : CONVERTER_DEFAULT_UNITS.length;
+  if (state.text === '' && state.units.length === state.seededLength) state.units.length = wanted;
+  state.seededLength = wanted;
   const figure = (value) => formatFigure(value, { numerals: ctx.preferences.numerals, significant: CONVERTER_DIGITS });
   const symbol = (unit) => t(`calc.sym.${unit}`);
   const tableHost = h('div', { class: 'conv-table', 'aria-live': 'polite' });

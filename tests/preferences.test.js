@@ -25,8 +25,20 @@ function throwingStorage() {
 
 describe('validatePreferences', () => {
   it('accepts a complete valid object', () => {
-    const result = validatePreferences({ locale: 'ar', theme: 'dark', numerals: 'arabic' });
-    expect(result).toEqual({ valid: true, errors: [], value: { locale: 'ar', theme: 'dark', numerals: 'arabic' } });
+    const result = validatePreferences({ locale: 'ar', theme: 'dark', numerals: 'arabic', unit: 'in' });
+    expect(result).toEqual({ valid: true, errors: [], value: { locale: 'ar', theme: 'dark', numerals: 'arabic', unit: 'in' } });
+  });
+
+  it.each(['auto', 'mm', 'cm', 'm', 'in', 'ft'])('accepts %s as the unit that every size starts in', (unit) => {
+    expect(validatePreferences({ unit })).toMatchObject({ valid: true, value: { unit } });
+  });
+
+  it('leaves each tool in its usual unit until a unit is chosen, and reports a unit it does not know instead of guessing', () => {
+    expect(PREFERENCE_DEFAULTS.unit).toBe('auto');
+    const result = validatePreferences({ unit: 'yd' });
+    expect(result.valid).toBe(false);
+    expect(result.errors).toEqual(['Invalid unit: yd']);
+    expect(result.value.unit).toBe('auto');
   });
 
   it('fills missing fields with defaults without reporting an error', () => {
@@ -55,8 +67,13 @@ describe('loadPreferences', () => {
   });
 
   it('returns stored valid preferences', () => {
+    const storage = memoryStorage({ [STORAGE_KEY]: JSON.stringify({ locale: 'ar', theme: 'light', numerals: 'arabic', unit: 'ft' }) });
+    expect(loadPreferences(storage).preferences).toEqual({ locale: 'ar', theme: 'light', numerals: 'arabic', unit: 'ft' });
+  });
+
+  it('reads preferences saved before units existed without a warning, with each tool in its usual unit', () => {
     const storage = memoryStorage({ [STORAGE_KEY]: JSON.stringify({ locale: 'ar', theme: 'light', numerals: 'arabic' }) });
-    expect(loadPreferences(storage).preferences).toEqual({ locale: 'ar', theme: 'light', numerals: 'arabic' });
+    expect(loadPreferences(storage)).toEqual({ preferences: { locale: 'ar', theme: 'light', numerals: 'arabic', unit: 'auto' }, warnings: [] });
   });
 
   it('falls back to defaults and warns on corrupt JSON', () => {
@@ -87,9 +104,9 @@ describe('loadPreferences', () => {
 describe('savePreferences', () => {
   it('writes validated preferences as JSON', () => {
     const storage = memoryStorage();
-    const result = savePreferences({ locale: 'en', theme: 'dark', numerals: 'western' }, storage);
+    const result = savePreferences({ locale: 'en', theme: 'dark', numerals: 'western', unit: 'cm' }, storage);
     expect(result.ok).toBe(true);
-    expect(JSON.parse(storage.data.get(STORAGE_KEY))).toEqual({ locale: 'en', theme: 'dark', numerals: 'western' });
+    expect(JSON.parse(storage.data.get(STORAGE_KEY))).toEqual({ locale: 'en', theme: 'dark', numerals: 'western', unit: 'cm' });
   });
 
   it('refuses invalid input without writing anything', () => {

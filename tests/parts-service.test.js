@@ -381,10 +381,10 @@ describe('hand-off to the cutting sketch', () => {
     const [job] = partsToCuttingJobs(data.parts, data.lookup);
     const draft = jobToDraft({ ...job, name: 'Kitchen – Birch 18' });
     expect(draft.name).toBe('Kitchen – Birch 18');
-    expect(draft.sheet).toEqual({ length: '2440', width: '1220' });
+    expect(draft.sheet).toEqual({ length: '2440', lengthUnit: 'mm', width: '1220', widthUnit: 'mm' });
     expect(draft.parts).toEqual([
-      { label: 'KIT-001 Door', length: '720', width: '396', quantity: '4', rotate: true },
-      { label: 'KIT-002 Side', length: '800', width: '500', quantity: '2', rotate: false },
+      { label: 'KIT-001 Door', length: '720', lengthUnit: 'mm', width: '396', widthUnit: 'mm', quantity: '4', rotate: true },
+      { label: 'KIT-002 Side', length: '800', lengthUnit: 'mm', width: '500', widthUnit: 'mm', quantity: '2', rotate: false },
     ]);
     const converted = draftToInput(draft);
     expect(converted.ok).toBe(true);

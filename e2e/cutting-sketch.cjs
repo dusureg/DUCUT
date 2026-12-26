@@ -115,7 +115,7 @@ async function noSideScroll(page, wait = 700) {
   const totals = clean(await page.textContent('#cut-totals'));
   check('the totals under the table: 23 parts, 5.864 m2 (cut off, not rounded)', /23/.test(totals) && /5\.864 m²/.test(totals), totals);
   const headings = (await page.locator('.parts-table thead th').allTextContents()).map(clean);
-  check('table columns follow SketchCut: #, length, x, width, amount, turn, name', headings.slice(0, 7).join('|') === '#|Length (mm)||Width (mm)|Amount|May turn|Name', headings.join('|'));
+  check('table columns follow SketchCut: #, length, x, width, amount, turn, name', headings.slice(0, 7).join('|') === '#|Length||Width|Amount|May turn|Name', headings.join('|'));
 
   // ---------- draw (Optimal, the first method) ----------
   await draw(page);
@@ -280,7 +280,7 @@ async function noSideScroll(page, wait = 700) {
   await page.fill('#cut-part-1-length', 'abc');
   await draw(page);
   await page.waitForSelector('.form-message.error');
-  check('non-numeric input stays on the Parts tab with a field-level message', (await activeTab(page)) === 1 && /Length \(mm\) \(row 1\): not a number/.test(await page.textContent('.form-message.error')), await page.textContent('.form-message.error'));
+  check('non-numeric input stays on the Parts tab with a field-level message', (await activeTab(page)) === 1 && /Length \(row 1\): not a number/.test(await page.textContent('.form-message.error')), await page.textContent('.form-message.error'));
   await page.fill('#cut-part-1-length', '٧٢٠');
   await page.fill('#cut-part-1-width', '٥٦٠');
   await draw(page);
@@ -290,7 +290,7 @@ async function noSideScroll(page, wait = 700) {
   await page.fill('#cut-kerf', 'x');
   await draw(page);
   await page.waitForSelector('.form-message.error');
-  check('a problem in the sheet settings keeps the Parameters tab open', (await activeTab(page)) === 0 && /Blade width, the saw kerf \(mm\): not a number/.test(await page.textContent('.form-message.error')), await page.textContent('.form-message.error'));
+  check('a problem in the sheet settings keeps the Parameters tab open', (await activeTab(page)) === 0 && /Blade width, the saw kerf: not a number/.test(await page.textContent('.form-message.error')), await page.textContent('.form-message.error'));
   await page.fill('#cut-kerf', '3');
 
   // ---------- out of date ----------
@@ -338,6 +338,151 @@ async function noSideScroll(page, wait = 700) {
   const plainBorder = await page.evaluate(() => getComputedStyle(document.querySelector('#cut-method-by-length + .method-card')).borderColor);
   check('dark theme: the chosen method has a different border from the others', selectedBorder !== plainBorder, `${selectedBorder} vs ${plainBorder}`);
 
+
+  // ---------- units: every size has its own unit ----------
+  await page.evaluate((key) => localStorage.setItem(key, JSON.stringify({ locale: 'en', theme: 'light', numerals: 'western' })), PREF);
+  await page.reload();
+  await page.waitForSelector('.method-group');
+  const SIZE_IDS = ['sheet-length', 'sheet-width', 'kerf', 'margin', 'min-remnant'];
+  const unitsOf = async (ids) => Promise.all(ids.map((id) => page.inputValue(`#cut-${id}-unit`)));
+  check('every size on the Parameters tab has a unit list, and it starts in mm', (await unitsOf(SIZE_IDS)).join() === 'mm,mm,mm,mm,mm', (await unitsOf(SIZE_IDS)).join());
+  check('the list offers mm, cm, m, in and ft', (await page.locator('#cut-kerf-unit option').allTextContents()).join() === 'mm,cm,m,in,ft');
+  await page.selectOption('#cut-kerf-unit', 'in');
+  await page.fill('#cut-kerf', '1/8');
+  check('a size in another unit shows what it comes to in millimetres (1/8 in = 3.175 mm)', clean(await page.textContent('#cut-kerf-hint')) === '= 3.175 mm', clean(await page.textContent('#cut-kerf-hint')));
+  await page.selectOption('#cut-kerf-unit', 'mm');
+  check('in millimetres there is nothing to add', clean(await page.textContent('#cut-kerf-hint')) === '');
+  await page.fill('#cut-kerf', '3');
+
+  await openTab(page, 'parts');
+  check('the Parts table has a unit list on the length and on the width of each part', (await page.locator('#cut-part-1-length-unit').count()) === 1 && (await page.locator('#cut-part-1-width-unit').count()) === 1);
+  await page.fill('#cut-part-1-width', '60cm');
+  await page.locator('#cut-part-1-width').blur();
+  check('typing the unit after the number (60cm) moves it into the list', (await page.inputValue('#cut-part-1-width')) === '60' && (await page.inputValue('#cut-part-1-width-unit')) === 'cm');
+  await page.fill('#cut-part-1-length', `5'3"`);
+  await page.locator('#cut-part-1-length').blur();
+  check('feet and inches (5\'3") become 63 in', (await page.inputValue('#cut-part-1-length')) === '63' && (await page.inputValue('#cut-part-1-length-unit')) === 'in', `${await page.inputValue('#cut-part-1-length')} ${await page.inputValue('#cut-part-1-length-unit')}`);
+  await page.fill('#cut-part-1-length', '1 1/2');
+  check('a mixed fraction (1 1/2 in) is read: 38.1 mm', /38\.1 mm/.test((await page.getAttribute('#cut-part-1-length', 'title')) ?? ''), (await page.getAttribute('#cut-part-1-length', 'title')) ?? '');
+  await page.click('#cut-add-row');
+  check('a new row starts in the units of the row above it', (await page.inputValue('#cut-part-2-length-unit')) === 'in' && (await page.inputValue('#cut-part-2-width-unit')) === 'cm');
+  await page.click('#cut-clear-rows');
+  check('clearing the parts keeps the units of the last row', (await page.inputValue('#cut-part-1-length-unit')) === 'in' && (await page.inputValue('#cut-part-1-width-unit')) === 'cm');
+  const sheetLine = clean(await page.textContent('#cut-parts-sheet'));
+  check('the Parts tab names the sheet with its units', sheetLine === 'Sheet: 2440 mm × 1220 mm', sheetLine);
+
+  // A job typed in inches gives the same cutting as the same job typed in millimetres.
+  const figures = async () => ({ sheets: await summaryRow(page, 'sheets'), cutLength: await summaryRow(page, 'cutLength'), cutCount: await summaryRow(page, 'cutCount'), remains: await summaryRow(page, 'remains'), used: await summaryRow(page, 'parts') });
+  const setUnit = async (id, value, unit) => { await page.selectOption(`#cut-${id}-unit`, unit); await page.fill(`#cut-${id}`, value); };
+  await openTab(page, 'parameters');
+  await chooseMethod(page, 'by-width');
+  await setUnit('sheet-length', '96', 'in');
+  await setUnit('sheet-width', '48', 'in');
+  await setUnit('kerf', '1/8', 'in');
+  await setUnit('margin', '3/8', 'in');
+  await openTab(page, 'parts');
+  await page.selectOption('#cut-part-1-length-unit', 'in');
+  await page.selectOption('#cut-part-1-width-unit', 'in');
+  await setPart(page, 1, 20, 10, 12);
+  const sheetLineIn = clean(await page.textContent('#cut-parts-sheet'));
+  check('the Parts tab shows an inch sheet with its millimetres', sheetLineIn === 'Sheet: 96 in × 48 in = 2,438.4 × 1,219.2 mm', sheetLineIn);
+  await draw(page);
+  await page.waitForSelector('#cut-summary');
+  const inchJob = await figures();
+  await openTab(page, 'parameters');
+  await setUnit('sheet-length', '2438.4', 'mm');
+  await setUnit('sheet-width', '1219.2', 'mm');
+  await setUnit('kerf', '3.175', 'mm');
+  await setUnit('margin', '9.525', 'mm');
+  await openTab(page, 'parts');
+  await page.selectOption('#cut-part-1-length-unit', 'mm');
+  await page.selectOption('#cut-part-1-width-unit', 'mm');
+  await setPart(page, 1, 508, 254, 12);
+  await draw(page);
+  await page.waitForSelector('#cut-summary');
+  const metricJob = await figures();
+  check('a job typed in inches gives exactly the cutting of the same job in millimetres', JSON.stringify(inchJob) === JSON.stringify(metricJob) && inchJob.used === '12', `${JSON.stringify(inchJob)} vs ${JSON.stringify(metricJob)}`);
+  await openTab(page, 'results');
+  check('the drawn result is up to date', await page.locator('#cut-stale').isHidden());
+  await openTab(page, 'parameters');
+  await page.selectOption('#cut-kerf-unit', 'cm');
+  await openTab(page, 'results');
+  check('changing only a unit makes the drawn result out of date (3.175 cm is not 3.175 mm)', await page.locator('#cut-stale').isVisible());
+  await openTab(page, 'parameters');
+  await page.selectOption('#cut-kerf-unit', 'mm');
+  await openTab(page, 'results');
+  check('putting the unit back clears the note', await page.locator('#cut-stale').isHidden());
+
+  // Sizes above 100 m are refused as a probable wrong unit.
+  await openTab(page, 'parts');
+  await page.selectOption('#cut-part-1-length-unit', 'm');
+  await page.fill('#cut-part-1-length', '500');
+  await draw(page);
+  await page.waitForSelector('.form-message.error');
+  check('a size of 500 m is refused with a hint to check the unit', /larger than 100 m\. Check the unit/.test(await page.textContent('.form-message.error')), await page.textContent('.form-message.error'));
+  await page.selectOption('#cut-part-1-length-unit', 'mm');
+  await page.fill('#cut-part-1-length', '508');
+
+  // A saved layout comes back in the units it was typed in.
+  await openTab(page, 'parameters');
+  await setUnit('sheet-length', '96', 'in');
+  await setUnit('sheet-width', '48', 'in');
+  await setUnit('kerf', '1/8', 'in');
+  await setUnit('margin', '3/8', 'in');
+  await openTab(page, 'parts');
+  await page.selectOption('#cut-part-1-length-unit', 'in');
+  await page.selectOption('#cut-part-1-width-unit', 'in');
+  await setPart(page, 1, 20, 10, 12);
+  await draw(page);
+  await page.waitForSelector('#cut-summary');
+  await page.fill('#cut-save-name', 'Inch job');
+  await page.click('#cut-save');
+  await page.waitForSelector('#cut-save-card .form-message.success');
+  await page.reload();
+  await page.waitForSelector('.method-group');
+  await openTab(page, 'saved');
+  await page.waitForSelector('#cut-saved .saved-list li');
+  await page.locator('#cut-saved .saved-list li', { hasText: 'Inch job' }).locator('button').first().click();
+  await page.waitForSelector('#cut-summary');
+  check('a saved layout shows the same figures when it is opened', JSON.stringify(await figures()) === JSON.stringify(inchJob), JSON.stringify(await figures()));
+  await openTab(page, 'parameters');
+  check('it opens with the sheet, the blade and the offset in inches', JSON.stringify([await page.inputValue('#cut-sheet-length'), ...(await unitsOf(SIZE_IDS))]) === JSON.stringify(['96', 'in', 'in', 'in', 'in', 'mm']), JSON.stringify([await page.inputValue('#cut-sheet-length'), ...(await unitsOf(SIZE_IDS))]));
+  check('and the blade as it was typed (1/8)', (await page.inputValue('#cut-kerf')) === '1/8' && (await page.inputValue('#cut-margin')) === '3/8');
+  await openTab(page, 'parts');
+  check('and the part as it was typed (20 in x 10 in)', JSON.stringify([await page.inputValue('#cut-part-1-length'), await page.inputValue('#cut-part-1-length-unit'), await page.inputValue('#cut-part-1-width'), await page.inputValue('#cut-part-1-width-unit')]) === JSON.stringify(['20', 'in', '10', 'in']));
+  await openTab(page, 'results');
+  check('opening it does not mark it out of date', await page.locator('#cut-stale').isHidden());
+
+  // The unit chosen in Settings is where every size starts.
+  await page.evaluate((key) => localStorage.setItem(key, JSON.stringify({ locale: 'en', theme: 'light', numerals: 'western', unit: 'in' })), PREF);
+  await page.reload();
+  await page.waitForSelector('.method-group');
+  check('with inches chosen in Settings the sketch starts as a 96 in x 48 in sheet', JSON.stringify([await page.inputValue('#cut-sheet-length'), await page.inputValue('#cut-sheet-width'), ...(await unitsOf(SIZE_IDS))]) === JSON.stringify(['96', '48', 'in', 'in', 'in', 'in', 'in']), JSON.stringify([await page.inputValue('#cut-sheet-length'), ...(await unitsOf(SIZE_IDS))]));
+  check('with the blade, the offset and the smallest leftover in inches too (1/8, 3/8, 4)', JSON.stringify([await page.inputValue('#cut-kerf'), await page.inputValue('#cut-margin'), await page.inputValue('#cut-min-remnant')]) === JSON.stringify(['1/8', '3/8', '4']));
+  await openTab(page, 'parts');
+  check('and the first part starts in inches', (await page.inputValue('#cut-part-1-length-unit')) === 'in' && (await page.inputValue('#cut-part-1-width-unit')) === 'in');
+  await page.goto(BASE + '#/timber');
+  await page.waitForSelector('#calc-rectangular-length-unit');
+  check('the timber calculator starts its lengths in inches', JSON.stringify(await Promise.all(['length', 'width', 'height'].map((k) => page.inputValue(`#calc-rectangular-${k}-unit`)))) === '["in","in","in"]');
+  await page.goto(BASE + '#/log-calculator');
+  await page.waitForSelector('#calc-log-length-unit');
+  check('and so does the log calculator, which otherwise uses m and cm', (await page.inputValue('#calc-log-length-unit')) === 'in');
+  // Through the Settings page: choose feet, save, and the untouched sketch follows.
+  await page.goto(BASE + '#/settings');
+  await page.waitForSelector('#pref-unit');
+  check('Settings lists the usual unit of each tool and the five units', (await page.locator('#pref-unit option').allTextContents()).join('|') === 'The usual unit of each tool|Millimetres (mm)|Centimetres (cm)|Metres (m)|Inches (in)|Feet (ft)');
+  await page.selectOption('#pref-unit', 'ft');
+  await page.click('form.card.form button[type="submit"]');
+  await page.waitForTimeout(400);
+  await page.goto(BASE + '#/cutting-optimization');
+  await openTab(page, 'parameters'); // the page opens on the tab that was open when it was left
+  check('after saving feet in Settings the untouched sketch starts in feet (8 ft x 4 ft)', JSON.stringify([await page.inputValue('#cut-sheet-length'), await page.inputValue('#cut-sheet-width'), await page.inputValue('#cut-sheet-length-unit')]) === JSON.stringify(['8', '4', 'ft']));
+  // Back to the usual units for the rest of the run.
+  await page.evaluate((key) => localStorage.setItem(key, JSON.stringify({ locale: 'en', theme: 'light', numerals: 'western' })), PREF);
+  await page.reload();
+  await page.waitForSelector('.method-group');
+  check('with "the usual unit of each tool" the sketch is back in millimetres', (await page.inputValue('#cut-sheet-length')) === '2440' && (await page.inputValue('#cut-sheet-length-unit')) === 'mm');
+
   // ---------- phone ----------
   await page.evaluate((key) => localStorage.setItem(key, JSON.stringify({ locale: 'en', theme: 'light', numerals: 'western' })), PREF);
   const mobile = await browser.newContext({ viewport: { width: 390, height: 800 }, deviceScaleFactor: 2 });
@@ -352,9 +497,13 @@ async function noSideScroll(page, wait = 700) {
   check('phone: the sentence of the chosen method is shown under the buttons', /across the sheet width/.test(clean(await mp.textContent('#cut-method-chosen'))), clean(await mp.textContent('#cut-method-chosen')));
   await openTab(mp, 'parts');
   await setPart(mp, 1, 500, 500, 50);
-  check('phone: Parts has no sideways page scroll (the table scrolls inside its box)', await noSideScroll(mp));
-  const tableScrolls = await mp.evaluate(() => { const w = document.querySelector('.parts-table').closest('.table-wrap'); return w.scrollWidth > w.clientWidth; });
-  check('phone: the parts table scrolls inside its own box', tableScrolls);
+  check('phone: Parts has no sideways page scroll', await noSideScroll(mp));
+  const stacked = await mp.evaluate(() => { const w = document.querySelector('.parts-table').closest('.table-wrap'); return { rows: getComputedStyle(document.querySelector('.parts-table tbody tr')).display, scrolls: w.scrollWidth > w.clientWidth + 1 }; });
+  check('phone: each part is a block of two lines, so the table does not need to scroll', stacked.rows === 'grid' && stacked.scrolls === false, JSON.stringify(stacked));
+  const boxWidths = await mp.evaluate(() => ['#cut-part-1-length', '#cut-part-1-width', '#cut-part-1-quantity'].map((sel) => Math.round(document.querySelector(sel).getBoundingClientRect().width)));
+  check('phone: the length, width and amount boxes are wide enough to read a size like 2438.5', boxWidths.every((w) => w >= 56), boxWidths.join(','));
+  check('phone: the length and the width sit on the same line, the amount below them', await mp.evaluate(() => { const top = (sel) => document.querySelector(sel).getBoundingClientRect().top; return Math.abs(top('#cut-part-1-length') - top('#cut-part-1-width')) < 2 && top('#cut-part-1-quantity') > top('#cut-part-1-length') + 30; }));
+  check('phone: the unit lists are still there and usable', (await mp.locator('#cut-part-1-length-unit').isVisible()) && (await mp.locator('#cut-part-1-width-unit').isVisible()));
   await draw(mp);
   await mp.waitForSelector('#cut-summary');
   check('phone: Results has no sideways page scroll', await noSideScroll(mp));

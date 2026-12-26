@@ -2,6 +2,7 @@ import { createRouter, normalizePath } from '../core/router.js';
 import { openDatabase } from '../database/db.js';
 import { loadPreferences, savePreferences, validatePreferences } from '../config/preferences.js';
 import { applyPreferences } from './appearance.js';
+import { setStartUnit } from '../services/calc-session.js';
 import { loadUiState, saveUiState } from './ui-state.js';
 import { renderShell } from './shell.js';
 import { createPwa } from './pwa.js';
@@ -63,6 +64,7 @@ export async function startApp(
     outlet: null,
   };
   applyPreferences(state.preferences);
+  setStartUnit(state.preferences.unit);
 
   try {
     state.db = await openDatabase(databaseOptions);
@@ -106,6 +108,7 @@ export async function startApp(
       state.preferences = check.value;
       state.warnings = [];
       applyPreferences(check.value);
+      setStartUnit(check.value.unit);
       const saved = savePreferences(check.value, storage);
       if (!saved.ok) {
         state.notice = { kind: 'warning', key: 'settings.storageUnavailable' };

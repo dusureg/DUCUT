@@ -7,17 +7,134 @@
 }
 
 .parts-table input:not([type="checkbox"]) {
-  min-width: 84px;
+  min-width: 5.25rem;
 }
 
 .parts-table td:nth-child(7) input {
-  min-width: 140px;
+  min-width: 8.75rem;
+}
+
+/* A size in a row: the number and its unit side by side. The number keeps a width of its own, or the table would squeeze it to nothing. */
+.parts-table .measure.cell {
+  grid-template-columns: minmax(5.25rem, 1fr) auto;
+  gap: 4px;
+}
+
+.parts-table .measure.cell select {
+  width: auto;
 }
 
 .parts-table .times {
   padding-inline: 0;
   text-align: center;
   color: var(--muted);
+}
+
+/*
+ * The table needs about 44rem. Where the box it sits in is narrower (a phone, or a laptop with the menu open) each part becomes a
+ * block of two lines instead of a row that scrolls sideways: length × width first, then the amount, whether it may be turned and
+ * its name, each with its caption. The table keeps its roles (set in the markup), so a screen reader still reads a table.
+ */
+.parts-wrap {
+  container: parts / inline-size;
+}
+
+@container parts (max-width: 46rem) {
+  .parts-table,
+  .parts-table tbody {
+    display: block;
+  }
+
+  .parts-table thead {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .parts-table tr {
+    display: grid;
+    grid-template-columns: repeat(13, minmax(0, 1fr));
+    column-gap: 4px;
+    row-gap: 8px;
+    align-items: end;
+    padding-block: 10px;
+    border-block-end: 1px solid var(--line);
+  }
+
+  .parts-table td {
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    white-space: normal;
+  }
+
+  .parts-table td[data-label]::before {
+    content: attr(data-label);
+    content: attr(data-label) / "";
+    display: block;
+    margin-block-end: 2px;
+    font-size: 0.75rem;
+    line-height: 1.2;
+    color: var(--muted);
+  }
+
+  .parts-table input:not([type="checkbox"]),
+  .parts-table td:nth-child(7) input {
+    min-width: 0;
+  }
+
+  /* The number box gets what the unit list does not need. */
+  .parts-table .measure.cell {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .parts-table .measure.cell input {
+    padding-inline: 6px;
+  }
+
+  .parts-table .measure.cell select {
+    padding-inline: 4px 0;
+  }
+
+  /* The row number is part of the caption of the length (see the markup); the cell itself stays for screen readers. */
+  .parts-table td:nth-child(1) {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  /* The ×, and the remove button are centred against the boxes beside them. */
+  .parts-table td:nth-child(3),
+  .parts-table td:nth-child(8) {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-block-size: 2.5rem;
+  }
+
+  .parts-table td:nth-child(6) {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .parts-table td:nth-child(6) input {
+    margin-block: 0.625rem 0;
+  }
+
+  /* Line one: length, ×, width (6 + 1 + 6 of 13 columns). Line two: remove, amount, may turn, name (2 + 3 + 3 + 5). */
+  .parts-table td:nth-child(2) { grid-area: 1 / 1 / auto / span 6; }
+  .parts-table td:nth-child(3) { grid-area: 1 / 7; }
+  .parts-table td:nth-child(4) { grid-area: 1 / 8 / auto / span 6; }
+  .parts-table td:nth-child(8) { grid-area: 2 / 1 / auto / span 2; }
+  .parts-table td:nth-child(5) { grid-area: 2 / 3 / auto / span 3; }
+  .parts-table td:nth-child(6) { grid-area: 2 / 6 / auto / span 3; }
+  .parts-table td:nth-child(7) { grid-area: 2 / 9 / auto / span 5; }
 }
 
 .parts-totals {

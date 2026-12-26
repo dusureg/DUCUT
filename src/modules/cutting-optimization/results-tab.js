@@ -113,7 +113,7 @@ function saveRow(page) {
     if (!ctx.db) return setMessage(message, 'error', t('cut.noDb'));
     try {
       const now = new Date().toISOString();
-      await ctx.db.put(STORE, { id: newId(), name, projectId: '', createdAt: now, updatedAt: now, input: state.input, result: state.result });
+      await ctx.db.put(STORE, { id: newId(), name, projectId: '', createdAt: now, updatedAt: now, input: state.input, result: state.result, draft: state.calcDraft });
       setMessage(message, 'success', t('cut.saved'));
       await page.loadSaved();
     } catch (error) {

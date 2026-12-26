@@ -3,6 +3,7 @@ import { rectangularTimber, cylindricalTimber, irregularTimber, IRREGULAR_SHAPES
 import { logVolume, LOG_METHODS, MIDDLE_KINDS } from '../engines/log-volume.js';
 import { solidTimberMaterial, sheetMaterial, PRICE_UNITS } from '../engines/material-calc.js';
 import { unitsOf } from '../engines/units.js';
+import { AUTO_UNIT } from '../engines/dimension.js';
 
 /**
  * The step between a calculator page and its engine: typed text in, engine result out.
@@ -179,18 +180,26 @@ const OPTIONS = Object.freeze({
 
 export const TOOLS = Object.freeze(Object.keys(FORMS));
 
-/** A fresh state for a calculator. */
-export function defaultState(tool) {
+/**
+ * A fresh state for a calculator. `unit` is the person's choice of starting unit (Settings): every length box starts in it.
+ * With 'auto', or with anything that is not a length unit, each box keeps the usual unit of its calculator (the log
+ * calculator measures in metres and centimetres, a sheet in millimetres). Boxes that are not lengths (volume, density,
+ * area, price) are never touched.
+ */
+export function defaultState(tool, unit = AUTO_UNIT) {
   if (!Object.hasOwn(FORMS, tool)) throw new RangeError(`Unknown calculator: ${String(tool)}`);
-  return FORMS[tool].defaults();
+  const state = FORMS[tool].defaults();
+  if (unit === AUTO_UNIT || !INPUT_UNITS.length.includes(unit)) return state;
+  const values = Object.fromEntries(Object.entries(state.values).map(([key, value]) => [key, key.endsWith('Unit') && INPUT_UNITS.length.includes(value) ? unit : value]));
+  return { ...state, values };
 }
 
 /**
  * A saved state laid over the defaults. A saved calculation keeps only what was typed (blank fields are not stored), so
  * what it does not mention keeps its default: units and options come back as chosen, a blank field stays blank.
  */
-export function restoreState(tool, saved) {
-  const start = defaultState(tool);
+export function restoreState(tool, saved, unit = AUTO_UNIT) {
+  const start = defaultState(tool, unit);
   const rows = Array.isArray(saved?.rows) && saved.rows.length > 0 ? saved.rows.map((row) => ({ position: row?.position ?? '', size1: row?.size1 ?? '', size2: row?.size2 ?? '' })) : start.rows;
   const values = { ...start.values, ...(saved?.values ?? {}) };
   for (const [key, allowed] of Object.entries(OPTIONS[tool] ?? {})) {

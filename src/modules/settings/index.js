@@ -18,8 +18,9 @@ export function render(outlet, ctx) {
   const locale = select('locale', Object.values(LOCALES).map((entry) => [entry.code, entry.label]), prefs.locale);
   const theme = select('theme', PREFERENCE_OPTIONS.theme.map((value) => [value, t(`settings.theme.${value}`)]), prefs.theme);
   const numerals = select('numerals', PREFERENCE_OPTIONS.numerals.map((value) => [value, t(`settings.numerals.${value}`)]), prefs.numerals);
+  const unit = select('unit', PREFERENCE_OPTIONS.unit.map((value) => [value, t(`settings.unit.${value}`)]), prefs.unit);
 
-  const field = (labelKey, control) => h('label', { class: 'field', for: control.id }, h('span', {}, t(labelKey)), control);
+  const field = (labelKey, control, helpKey = null) => h('label', { class: 'field', for: control.id }, h('span', {}, t(labelKey)), control, helpKey ? h('small', { class: 'muted' }, t(helpKey)) : null);
 
   const form = h(
     'form',
@@ -27,12 +28,13 @@ export function render(outlet, ctx) {
       class: 'card form',
       onsubmit: (event) => {
         event.preventDefault();
-        ctx.updatePreferences({ locale: locale.value, theme: theme.value, numerals: numerals.value });
+        ctx.updatePreferences({ locale: locale.value, theme: theme.value, numerals: numerals.value, unit: unit.value });
       },
     },
     field('settings.language', locale),
     field('settings.theme', theme),
     field('settings.numerals', numerals),
+    field('settings.unit', unit, 'settings.unitNote'),
     h('button', { type: 'submit', class: 'primary' }, t('settings.save')),
   );
 

@@ -280,15 +280,15 @@ describe('parsePartsText', () => {
     const { parts, errors } = parsePartsText('Door,2000,800,2,no\nShelf,600,300\n');
     expect(errors).toEqual([]);
     expect(parts).toEqual([
-      { label: 'Door', length: '2000', width: '800', quantity: '2', rotate: false },
-      { label: 'Shelf', length: '600', width: '300', quantity: '1', rotate: true },
+      { label: 'Door', length: '2000', lengthUnit: 'mm', width: '800', widthUnit: 'mm', quantity: '2', rotate: false },
+      { label: 'Shelf', length: '600', lengthUnit: 'mm', width: '300', widthUnit: 'mm', quantity: '1', rotate: true },
     ]);
   });
 
   it('skips a header row, accepts Arabic words and digits and tabs', () => {
     const { parts, errors } = parsePartsText('name\tlength\twidth\tqty\tturn\nباب\t٢٠٠٠\t٨٠٠\t٢\tلا');
     expect(errors).toEqual([]);
-    expect(parts).toEqual([{ label: 'باب', length: '2000', width: '800', quantity: '2', rotate: false }]);
+    expect(parts).toEqual([{ label: 'باب', length: '2000', lengthUnit: 'mm', width: '800', widthUnit: 'mm', quantity: '2', rotate: false }]);
   });
 
   it('reports bad lines and keeps the good ones', () => {
